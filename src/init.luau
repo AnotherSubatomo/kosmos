@@ -87,38 +87,38 @@ export type object = {
 	forward: vector,
 }
 
-local ERR_SET_OBJ_DOESNT_EXIST = "Tried to change a property of a non-existant object."
+const ERR_SET_OBJ_DOESNT_EXIST = "Tried to change a property of a non-existant object."
 
-local NEAR = 0.01
-local FAR = 1000
-local NO_TEXTURE_ID = 0
+const NEAR = 0.01
+const FAR = 1000
+const NO_TEXTURE_ID = 0
 
-local VEC_INF = vector.one * math.huge
-local VEC_NEG_INF = vector.one * -math.huge
+const VEC_INF = vector.one * math.huge
+const VEC_NEG_INF = vector.one * -math.huge
 
-local GLOBAL_RIGHT = vector.create(1, 0, 0)
-local GLOBAL_UP = vector.create(0, 1, 0)
-local GLOBAL_FORWARD = vector.create(0, 0, 1)
+const GLOBAL_RIGHT = vector.create(1, 0, 0)
+const GLOBAL_UP = vector.create(0, 1, 0)
+const GLOBAL_FORWARD = vector.create(0, 0, 1)
 
-local SKYBOX_RADIUS = 2048
+const SKYBOX_RADIUS = 1024
 
-local DEFAULT_SKYBOX_TEXTURES = {NO_TEXTURE_ID, NO_TEXTURE_ID, NO_TEXTURE_ID, NO_TEXTURE_ID, NO_TEXTURE_ID, NO_TEXTURE_ID}
+const DEFAULT_SKYBOX_TEXTURES = {NO_TEXTURE_ID, NO_TEXTURE_ID, NO_TEXTURE_ID, NO_TEXTURE_ID, NO_TEXTURE_ID, NO_TEXTURE_ID}
 
-local SV_PPN = vector.create(SKYBOX_RADIUS, SKYBOX_RADIUS, -SKYBOX_RADIUS)
-local SV_NPN = vector.create(-SKYBOX_RADIUS, SKYBOX_RADIUS, -SKYBOX_RADIUS)
-local SV_NNN = vector.create(-SKYBOX_RADIUS, -SKYBOX_RADIUS, -SKYBOX_RADIUS)
-local SV_PNN = vector.create(SKYBOX_RADIUS, -SKYBOX_RADIUS, -SKYBOX_RADIUS)
-local SV_NPP = vector.create(-SKYBOX_RADIUS, SKYBOX_RADIUS, SKYBOX_RADIUS)
-local SV_PPP = vector.create(SKYBOX_RADIUS, SKYBOX_RADIUS, SKYBOX_RADIUS)
-local SV_PNP = vector.create(SKYBOX_RADIUS, -SKYBOX_RADIUS, SKYBOX_RADIUS)
-local SV_NNP = vector.create(-SKYBOX_RADIUS, -SKYBOX_RADIUS, SKYBOX_RADIUS)
+const SV_PPN = vector.create(SKYBOX_RADIUS, SKYBOX_RADIUS, -SKYBOX_RADIUS)
+const SV_NPN = vector.create(-SKYBOX_RADIUS, SKYBOX_RADIUS, -SKYBOX_RADIUS)
+const SV_NNN = vector.create(-SKYBOX_RADIUS, -SKYBOX_RADIUS, -SKYBOX_RADIUS)
+const SV_PNN = vector.create(SKYBOX_RADIUS, -SKYBOX_RADIUS, -SKYBOX_RADIUS)
+const SV_NPP = vector.create(-SKYBOX_RADIUS, SKYBOX_RADIUS, SKYBOX_RADIUS)
+const SV_PPP = vector.create(SKYBOX_RADIUS, SKYBOX_RADIUS, SKYBOX_RADIUS)
+const SV_PNP = vector.create(SKYBOX_RADIUS, -SKYBOX_RADIUS, SKYBOX_RADIUS)
+const SV_NNP = vector.create(-SKYBOX_RADIUS, -SKYBOX_RADIUS, SKYBOX_RADIUS)
 
 local SUV_11 = vector.create(1, 1)
 local SUV_01 = vector.create(0, 1)
 local SUV_00 = vector.create(0, 0)
 local SUV_10 = vector.create(1, 0)
 
-local SKYBOX_VERTICES = {
+const SKYBOX_VERTICES = {
 	SV_PPN, SV_NPN, SV_NNN, SV_PNN, -- Front
 	SV_NPP,	SV_PPP,	SV_PNP,	SV_NNP, -- Back
 	SV_PPP,	SV_PPN,	SV_PNN,	SV_PNP, -- Left
@@ -127,7 +127,7 @@ local SKYBOX_VERTICES = {
 	SV_PNP,	SV_PNN,	SV_NNN,	SV_NNP, -- Bottom
 }
 
-local SKYBOX_FACES = {
+const SKYBOX_FACES = {
 	{1, 2, 3, 4}, -- Front
 	{5, 6, 7, 8}, -- Back
 	{9, 10, 11, 12}, -- Left
@@ -136,14 +136,14 @@ local SKYBOX_FACES = {
 	{21, 22, 23, 24}, -- Bottom
 }
 
-local function intersect(a: vector, auv: vector, b: vector, buv: vector): (vector, vector)
-	local ax, ay, az = a.x, a.y, a.z
-	local dz = b.z - az
+const function intersect(a: vector, auv: vector, b: vector, buv: vector): (vector, vector)
+	const ax, ay, az = a.x, a.y, a.z
+	const dz = b.z - az
 
 	if dz == 0 then
 		return vector.create(ax, ay, NEAR), auv
 	else
-		local t = (NEAR - az) / dz
+		const t = (NEAR - az) / dz
 		return vector.create(
 			ax + (b.x - ax) * t,
 			ay + (b.y - ay) * t,
@@ -152,12 +152,12 @@ local function intersect(a: vector, auv: vector, b: vector, buv: vector): (vecto
 	end
 end
 
-return function (width: number, height: number)
-	local VIEW_WIDTH = width
-	local VIEW_HEIGHT = height
+return function (max_width: number, max_height: number)
+	local VIEW_WIDTH = max_width
+	local VIEW_HEIGHT = max_height
 
-	local WIDTH_M_1 = width - 1
-	local HEIGHT_M_1 = height - 1
+	local WIDTH_M_1 = VIEW_WIDTH - 1
+	local HEIGHT_M_1 = VIEW_HEIGHT - 1
 	local ASPECT_RATIO = VIEW_WIDTH / VIEW_HEIGHT
 
 	local IMAGE_ROW_OFFSET = 4 * VIEW_WIDTH
@@ -193,11 +193,11 @@ return function (width: number, height: number)
 	local LEN_X = math.sqrt(1 + TAN_X * TAN_X)
 
 	-- Recomputes the orthogonal bases according to the euler rotations given.
-	local function calculate_basis(yaw: number, pitch: number, roll: number): (vector, vector, vector)
-		local cy = math.cos(yaw)
-		local sy = math.sin(yaw)
-		local cp = math.cos(pitch)
-		local sp = math.sin(pitch)
+	const function calculate_basis(yaw: number, pitch: number, roll: number): (vector, vector, vector)
+		const cy = math.cos(yaw)
+		const sy = math.sin(yaw)
+		const cp = math.cos(pitch)
+		const sp = math.sin(pitch)
 
 		local forward = vector.create(sy * cp, -sp, cy * cp)
 
@@ -208,11 +208,11 @@ return function (width: number, height: number)
 
 		-- Apply roll (rotate right/up around forward)
 		if roll ~= 0 then
-			local cr = math.cos(roll)
-			local sr = math.sin(roll)
+			const cr = math.cos(roll)
+			const sr = math.sin(roll)
 
-			local r = right * cr + up * sr
-			local u = up * cr - right * sr
+			const r = right * cr + up * sr
+			const u = up * cr - right * sr
 
 			right = r
 			up = u
@@ -221,17 +221,17 @@ return function (width: number, height: number)
 		return right, up, forward
 	end
 
-	local function GET_CAMERA_BASIS(): (vector, vector, vector)
+	const function GET_CAMERA_BASIS(): (vector, vector, vector)
 		return RIGHT, UP, FORWARD
 	end
 
-	local function SET_CAMERA_POSITION(position: vector?): ()
+	const function SET_CAMERA_POSITION(position: vector?): ()
 		if not position or position == POSITION then return end
 		POSITION = position
 		CAMERA_DIRTY = true
 	end
 
-	local function SET_CAMERA_ROTATION(yaw: number?, pitch: number?, roll: number?, world_up: vector?): ()
+	const function SET_CAMERA_ROTATION(yaw: number?, pitch: number?, roll: number?, world_up: vector?): ()
 		if yaw      and yaw      ~= YAW      then YAW      = yaw      end
 		if pitch    and pitch    ~= PITCH    then PITCH    = pitch    end
 		if roll     and roll     ~= ROLL     then ROLL     = roll     end
@@ -240,7 +240,7 @@ return function (width: number, height: number)
 		CAMERA_DIRTY = true
 	end
 
-	local function SET_FIELD_OF_VIEW(fov_degree: number): ()
+	const function SET_FIELD_OF_VIEW(fov_degree: number): ()
 		TAN_Y = math.tan(math.rad(fov_degree) * 0.5)
 		TAN_X = TAN_Y * ASPECT_RATIO
 
@@ -252,17 +252,17 @@ return function (width: number, height: number)
 		CAMERA_DIRTY = true
 	end
 
-	local function SET_LIGHTING_AMBIENT(ambient: number): ()
+	const function SET_LIGHTING_AMBIENT(ambient: number): ()
 		if not ambient or ambient == AMBIENT then return end
 		AMBIENT = ambient
 	end
 
-	local function SET_LIGHTING_DIRECTION(direction: vector): ()
+	const function SET_LIGHTING_DIRECTION(direction: vector): ()
 		if not direction or direction == LIGHT_DIR then return end
 		LIGHT_DIR = vector.normalize(direction)
 	end
 
-	local function SET_SKYBOX_TEXTURES(
+	const function SET_SKYBOX_TEXTURES(
 		front_id: number?, back_id: number?,
 		left_id: number?, right_id: number?,
 		top_id: number?, bottom_id: number?
@@ -275,11 +275,33 @@ return function (width: number, height: number)
 		if bottom_id and bottom_id ~= SKYBOX_TEXTURES[6] then SKYBOX_TEXTURES[6] = bottom_id end
 	end
 
+	const function RESIZE(width: number, height: number): ()
+		const OLD_IMAGE_MEMSIZE = IMAGE_MEMSIZE
+		IMAGE_ROW_OFFSET = 4 * width
+		IMAGE_MEMSIZE = IMAGE_ROW_OFFSET * height
+
+		if IMAGE_MEMSIZE > OLD_IMAGE_MEMSIZE then
+			error "The product of the resize dimensions exceeded that of the given maximum's."
+		end
+
+		VIEW_WIDTH = width
+		VIEW_HEIGHT = height
+
+		WIDTH_M_1 = VIEW_WIDTH - 1
+		HEIGHT_M_1 = VIEW_HEIGHT - 1
+		ASPECT_RATIO = VIEW_WIDTH / VIEW_HEIGHT
+
+		-- Recalculate FOV for the x-axis
+		TAN_X = TAN_Y * ASPECT_RATIO
+		INV_TAN_X = 1 / TAN_X
+		LEN_X = math.sqrt(1 + TAN_X * TAN_X)
+	end
+
 	-- Projects the vertex into screen space. (the unmodified `z` is also returned)
-	local function project_to_screen(v: vector): (number, number, number)
-		local z = v.z
-		local px = (v.x/z) * INV_TAN_X
-		local py = (v.y/z) * INV_TAN_Y
+	const function project_to_screen(v: vector): (number, number, number)
+		const z = v.z
+		const px = (v.x/z) * INV_TAN_X
+		const py = (v.y/z) * INV_TAN_Y
 
 		return 
 			((px + 1) * 0.5 * WIDTH_M_1) // 1,
@@ -288,32 +310,32 @@ return function (width: number, height: number)
 	end
 
 	-- Sphere-based frustum culling.
-	local function is_frustum_culled(object: object, mesh: mesh): (boolean)
-		local center_local = mesh.sb_center
+	const function is_frustum_culled(object: object, mesh: mesh): (boolean)
+		const center_local = mesh.sb_center
 
-		local center_world = object.position
+		const center_world = object.position
 			+ object.right   * center_local.x
 			+ object.up      * center_local.y
 			+ object.forward * center_local.z
 
-		local center_view = center_world - POSITION
+		const center_view = center_world - POSITION
 
-		local cx = vector.dot(center_view, RIGHT)
-		local cy = vector.dot(center_view, UP)
-		local cz = vector.dot(center_view, FORWARD)
+		const cx = vector.dot(center_view, RIGHT)
+		const cy = vector.dot(center_view, UP)
+		const cz = vector.dot(center_view, FORWARD)
 
-		local r = mesh.sb_radius
+		const r = mesh.sb_radius
 
 		if cz + r < NEAR then return true end -- Near
 		if cz - r > FAR then return true end -- Far
 
 		-- Frustum slope terms (z-scaled half-extents)
-		local half_width = cz * TAN_X
-		local half_height = cz * TAN_Y
+		const half_width = cz * TAN_X
+		const half_height = cz * TAN_Y
 
 		-- Plane constants (sphere radius projected onto plane normals)
-		local plane_offset_x = -(r * LEN_X)
-		local plane_offset_y = -(r * LEN_Y)
+		const plane_offset_x = -(r * LEN_X)
+		const plane_offset_y = -(r * LEN_Y)
 
 		if  cx + half_width < plane_offset_x then return true end -- Left
 		if -cx + half_width < plane_offset_x then return true end -- Right
@@ -326,15 +348,15 @@ return function (width: number, height: number)
 
 	-- Transforms the set of vertices into world + camera space;
 	-- also recomputes the mesh bounds local to the mesh itself.
-	local function transform(mesh: mesh, object: object, transforms: {vector}, recompute_mesh_bounds: boolean): ()
+	const function transform(mesh: mesh, object: object, transforms: {vector}, recompute_mesh_bounds: boolean): ()
 		-- * commented since it's implicitly overwritten, though
 		--   when it makes more sense, I might uncomment it...
 		--table.clear(transforms)
 
-		local position = object.position
-		local right = object.right
-		local up = object.up
-		local forward = object.forward
+		const position = object.position
+		const right = object.right
+		const up = object.up
+		const forward = object.forward
 
 		if recompute_mesh_bounds then
 			local aabb_min = VEC_INF
@@ -346,7 +368,7 @@ return function (width: number, height: number)
 				aabb_max = vector.max(aabb_max, v)
 
 				-- Local-space -> world-space transformations
-				local rot_v = vector.create(
+				const rot_v = vector.create(
 					vector.dot(v, right),
 					vector.dot(v, up),
 					vector.dot(v, forward)
@@ -354,9 +376,9 @@ return function (width: number, height: number)
 
 				-- World-space -> camera-space transformations
 				-- `rot_v + position` is still world-space, `- POSITION` is now camera-space
-				local pos_v = rot_v + position - POSITION
+				const pos_v = rot_v + position - POSITION
 
-				local cam_v = vector.create(
+				const cam_v = vector.create(
 					vector.dot(pos_v, RIGHT),
 					vector.dot(pos_v, UP),
 					vector.dot(pos_v, FORWARD)
@@ -366,15 +388,15 @@ return function (width: number, height: number)
 			end
 
 			-- Calculate mesh-local spherical bounding (NOT assured to be optimal)
-			local sb_center = (aabb_min + aabb_max) * 0.5
-			local sb_radius = vector.magnitude(sb_center - aabb_min)
+			const sb_center = (aabb_min + aabb_max) * 0.5
+			const sb_radius = vector.magnitude(sb_center - aabb_min)
 
 			mesh.aabb_min, mesh.aabb_max, mesh.sb_center, mesh.sb_radius =
 				aabb_min, aabb_max, sb_center, sb_radius
 		else
 			for i, v in mesh.vertices do
 				-- Local-space -> world-space transformations
-				local rot_v = vector.create(
+				const rot_v = vector.create(
 					vector.dot(v, right),
 					vector.dot(v, up),
 					vector.dot(v, forward)
@@ -382,9 +404,9 @@ return function (width: number, height: number)
 
 				-- World-space -> camera-space transformations
 				-- `rot_v + position` is still world-space, `- POSITION` is now camera-space
-				local pos_v = rot_v + position - POSITION
+				const pos_v = rot_v + position - POSITION
 
-				local cam_v = vector.create(
+				const cam_v = vector.create(
 					vector.dot(pos_v, RIGHT),
 					vector.dot(pos_v, UP),
 					vector.dot(pos_v, FORWARD)
@@ -399,12 +421,12 @@ return function (width: number, height: number)
 	local CT1: vector, CT2: vector, CT3: vector, CT4: vector, CT5: vector, CT6: vector
 
 	-- Clips triangles near the camera plane into y-monotone triangle/s. (or none, where the triangle gets skipped)
-	local function clip_triangle(a: vector, b: vector, c: vector, at: vector, bt: vector, ct: vector): (number)
-		local ai = a.z >= NEAR
-		local bi = b.z >= NEAR
-		local ci = c.z >= NEAR
+	const function clip_triangle(a: vector, b: vector, c: vector, at: vector, bt: vector, ct: vector): (number)
+		const ai = a.z >= NEAR
+		const bi = b.z >= NEAR
+		const ci = c.z >= NEAR
 
-		local count = (ai and 1 or 0) + (bi and 1 or 0) + (ci and 1 or 0)
+		const count = (ai and 1 or 0) + (bi and 1 or 0) + (ci and 1 or 0)
 
 		-- Fully inside
 		if count == 3 then
@@ -471,7 +493,7 @@ return function (width: number, height: number)
 	end
 
 	-- Rasterizes a triangle.
-	local function draw_triangle(
+	const function draw_triangle(
 		a: vector, b: vector, c: vector,
 		at: vector, bt: vector, ct: vector,
 		tw: number, th: number, trs: number, td: buffer,
@@ -745,19 +767,19 @@ return function (width: number, height: number)
 		end
 	end
 
-	local MESHES = table.create(4) :: {mesh}
-	local MESH_RECOMPUTE_STATE = table.create(4) :: {boolean}
+	const MESHES = table.create(4) :: {mesh}
+	const MESH_RECOMPUTE_STATE = table.create(4) :: {boolean}
 
-	local TEXTURES = table.create(4) :: {texture}
+	const TEXTURES = table.create(4) :: {texture}
 
-	local OBJECTS = table.create(16) :: {object}
-	local OBJECTS_CHANGED = table.create(16) :: {boolean}
-	local OBJECT_TRANSFORMS = table.create(16) :: {{vector}}
+	const OBJECTS = table.create(16) :: {object}
+	const OBJECTS_CHANGED = table.create(16) :: {boolean}
+	const OBJECT_TRANSFORMS = table.create(16) :: {{vector}}
 
-	local function MESH(raw_mesh: raw_mesh): (number)
-		local vertices = raw_mesh.vertices
+	const function MESH(raw_mesh: raw_mesh): (number)
+		const vertices = raw_mesh.vertices
 
-		local mesh = {
+		const mesh = {
 			vertices = vertices,
 			uvs = raw_mesh.uvs,
 			faces = raw_mesh.faces,
@@ -774,21 +796,21 @@ return function (width: number, height: number)
 		return #MESHES
 	end
 
-	local function TEXTURE(texture: texture): (number)
+	const function TEXTURE(texture: texture): (number)
 		table.insert(TEXTURES, texture)
 		return #TEXTURES
 	end
 
-	local function OBJECT(mesh_id: number, texture_id: number?): (number)
-		local mesh = MESHES[mesh_id]
+	const function OBJECT(mesh_id: number, texture_id: number?): (number)
+		const mesh = MESHES[mesh_id]
 		if not mesh then error "Tried to create an object for a non-existant mesh." end
 
-		local object_id = #OBJECTS + 1
-		local valid_texture_id =
+		const object_id = #OBJECTS + 1
+		const valid_texture_id =
 			if texture_id and TEXTURES[texture_id]
 			then texture_id else NO_TEXTURE_ID
 
-		local object = {
+		const object = {
 			mesh_id = mesh_id,
 			texture_id = valid_texture_id,
 			position = vector.zero,
@@ -806,55 +828,55 @@ return function (width: number, height: number)
 		return object_id
 	end
 
-	local function RECOMPUTE_MESH_BOUNDS(mesh_id: number): ()
-		local mesh = MESHES[mesh_id]
+	const function RECOMPUTE_MESH_BOUNDS(mesh_id: number): ()
+		const mesh = MESHES[mesh_id]
 		if not mesh then error "Tried to recompute the bounds of a non-existant mesh." end
 		MESH_RECOMPUTE_STATE[mesh_id] = true
 	end
 
-	local function GET_MESH_AABB(mesh_id: number): (vector, vector)
-		local mesh = MESHES[mesh_id]
+	const function GET_MESH_AABB(mesh_id: number): (vector, vector)
+		const mesh = MESHES[mesh_id]
 		if not mesh then error "Tried to get the axis-aligned bounds of a non-existant mesh." end
 		return mesh.aabb_min, mesh.aabb_max
 	end
 
-	local function GET_MESH_SB(mesh_id: number): (vector, number)
-		local mesh = MESHES[mesh_id]
+	const function GET_MESH_SB(mesh_id: number): (vector, number)
+		const mesh = MESHES[mesh_id]
 		if not mesh then error "Tried to get the spherical bounds of a non-existant mesh." end
 		return mesh.sb_center, mesh.sb_radius
 	end
 
-	local function SET_OBJECT_MESH(object_id: number, mesh_id: number): ()
-		local object = OBJECTS[object_id]
+	const function SET_OBJECT_MESH(object_id: number, mesh_id: number): ()
+		const object = OBJECTS[object_id]
 		if not object then error(ERR_SET_OBJ_DOESNT_EXIST) end
 		object.mesh_id = mesh_id
 		OBJECTS_CHANGED[object_id] = true
 	end
 
-	local function SET_OBJECT_TEXTURE(object_id: number, texture_id: number): ()
-		local object = OBJECTS[object_id]
+	const function SET_OBJECT_TEXTURE(object_id: number, texture_id: number): ()
+		const object = OBJECTS[object_id]
 		if not object then error(ERR_SET_OBJ_DOESNT_EXIST) end
 		object.texture_id = texture_id
 		OBJECTS_CHANGED[object_id] = true
 	end
 
-	local function SET_OBJECT_POSITION(object_id: number, position: vector): ()
-		local object = OBJECTS[object_id]
+	const function SET_OBJECT_POSITION(object_id: number, position: vector): ()
+		const object = OBJECTS[object_id]
 		if not object then error(ERR_SET_OBJ_DOESNT_EXIST) end
 		object.position = position
 		OBJECTS_CHANGED[object_id] = true
 	end
 
-	local function SET_OBJECT_ROTATION(object_id: number, yaw: number, pitch: number, roll: number): ()
-		local object = OBJECTS[object_id]
+	const function SET_OBJECT_ROTATION(object_id: number, yaw: number, pitch: number, roll: number): ()
+		const object = OBJECTS[object_id]
 		if not object then error(ERR_SET_OBJ_DOESNT_EXIST) end
 		object.right, object.up, object.forward = calculate_basis(yaw, pitch, roll)
 		OBJECTS_CHANGED[object_id] = true
 	end
 
-	local function RENDER(): ()
+	const function RENDER(): ()
 		-- Transform light direction
-		local light_direction = vector.create(
+		const light_direction = vector.create(
 			vector.dot(LIGHT_DIR, RIGHT),
 			vector.dot(LIGHT_DIR, UP),
 			vector.dot(LIGHT_DIR, FORWARD)
@@ -862,18 +884,18 @@ return function (width: number, height: number)
 
 		-- Render objects
 		for object_id, object in OBJECTS do
-			local texture_id = object.texture_id
+			const texture_id = object.texture_id
 			if texture_id == NO_TEXTURE_ID then continue end
 
-			local mesh_id = object.mesh_id
-			local mesh = MESHES[mesh_id]
-			local transforms = OBJECT_TRANSFORMS[object_id]
+			const mesh_id = object.mesh_id
+			const mesh = MESHES[mesh_id]
+			const transforms = OBJECT_TRANSFORMS[object_id]
 
 			if is_frustum_culled(object, mesh) then continue end
 
 			-- Resolve necessary transforms
 			if CAMERA_DIRTY or OBJECTS_CHANGED[object_id] then
-				local recompute_mesh_bounds = MESH_RECOMPUTE_STATE[mesh_id]
+				const recompute_mesh_bounds = MESH_RECOMPUTE_STATE[mesh_id]
 				transform(mesh, object, transforms, recompute_mesh_bounds)
 
 				if recompute_mesh_bounds then
@@ -884,43 +906,43 @@ return function (width: number, height: number)
 			end
 
 			-- Render the object
-			local faces = mesh.faces
-			local uvs = mesh.uvs
-			local texture = TEXTURES[texture_id]
+			const faces = mesh.faces
+			const uvs = mesh.uvs
+			const texture = TEXTURES[texture_id]
 
-			local tw = texture.width - 1
-			local th = texture.height - 1
-			local trs = texture.width * 4
-			local td = texture.data
+			const tw = texture.width - 1
+			const th = texture.height - 1
+			const trs = texture.width * 4
+			const td = texture.data
 
 			for _, face in faces do
-				local ai = face.x
-				local bi = face.y
-				local ci = face.z
+				const ai = face.x
+				const bi = face.y
+				const ci = face.z
 
-				local a = transforms[ai]
-				local b = transforms[bi]
-				local c = transforms[ci]
+				const a = transforms[ai]
+				const b = transforms[bi]
+				const c = transforms[ci]
 
 				-- Backface culling
-				local ab = b - a
-				local ac = c - a
-				local normal = vector.cross(ab, ac)
+				const ab = b - a
+				const ac = c - a
+				const normal = vector.cross(ab, ac)
 
 				if vector.dot(normal, a) >= 0 then continue end
 
-				local at = uvs[ai]
-				local bt = uvs[bi]
-				local ct = uvs[ci]
+				const at = uvs[ai]
+				const bt = uvs[bi]
+				const ct = uvs[ci]
 
 				-- Near plane triangle clipping
-				local tri_count = clip_triangle(a, b, c, at, bt, ct)
+				const tri_count = clip_triangle(a, b, c, at, bt, ct)
 				if tri_count == 0 then continue end
 				
 				-- Rasterizing and shading
-				local NdotL = math.max(0, vector.dot(vector.normalize(normal), light_direction))
-				local intensity = AMBIENT + (1 - AMBIENT) * NdotL
-				local shade_factor = intensity * 255 // 1
+				const NdotL = math.max(0, vector.dot(vector.normalize(normal), light_direction))
+				const intensity = AMBIENT + (1 - AMBIENT) * NdotL
+				const shade_factor = intensity * 255 // 1
 
 				if tri_count == 1 then
 					draw_triangle(CV1, CV2, CV3, CT1, CT2, CT3, tw, th, trs, td, shade_factor)
@@ -934,7 +956,7 @@ return function (width: number, height: number)
 		-- Transform skybox
 		for i, v in SKYBOX_VERTICES do
 			-- Camera-space transformation
-			local cam_v = vector.create(
+			const cam_v = vector.create(
 				vector.dot(v, RIGHT),
 				vector.dot(v, UP),
 				vector.dot(v, FORWARD)
@@ -945,24 +967,24 @@ return function (width: number, height: number)
 
 		-- Render skybox
 		for index, face in SKYBOX_FACES do
-			local texture_id = SKYBOX_TEXTURES[index]
+			const texture_id = SKYBOX_TEXTURES[index]
 			if texture_id == NO_TEXTURE_ID then continue end
 
-			local texture = TEXTURES[texture_id]
-			local tw = texture.width - 1
-			local th = texture.height - 1
-			local trs = texture.width * 4
-			local td = texture.data
+			const texture = TEXTURES[texture_id]
+			const tw = texture.width - 1
+			const th = texture.height - 1
+			const trs = texture.width * 4
+			const td = texture.data
 
-			local ai = face[1]
-			local bi = face[2]
-			local ci = face[3]
-			local di = face[4]
+			const ai = face[1]
+			const bi = face[2]
+			const ci = face[3]
+			const di = face[4]
 
-			local a = SKYBOX_TRANSFORMS[ai]
-			local b = SKYBOX_TRANSFORMS[bi]
-			local c = SKYBOX_TRANSFORMS[ci]
-			local d = SKYBOX_TRANSFORMS[di]
+			const a = SKYBOX_TRANSFORMS[ai]
+			const b = SKYBOX_TRANSFORMS[bi]
+			const c = SKYBOX_TRANSFORMS[ci]
+			const d = SKYBOX_TRANSFORMS[di]
 
 			local tri_count = 0
 
@@ -988,12 +1010,12 @@ return function (width: number, height: number)
 		CAMERA_DIRTY = false
 	end
 
-	local function CLEAR(): ()
+	const function CLEAR(): ()
 		buffer.fill(Z, 0, 0)
 		buffer.fill(IMAGE, 0, 255)
 	end
 
-	local function GET_IMAGE_BUFFER(): (buffer)
+	const function GET_IMAGE_BUFFER(): (buffer)
 		return IMAGE
 	end
 
@@ -1022,6 +1044,7 @@ return function (width: number, height: number)
 
 		clear = CLEAR;
 		render = RENDER;
+		resize = RESIZE;
 		getImageBuffer = GET_IMAGE_BUFFER;
 	}
 end
