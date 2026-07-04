@@ -152,31 +152,34 @@ const function intersect(a: vector, auv: vector, b: vector, buv: vector): (vecto
 	end
 end
 
-return function (MAX_WIDTH: number, MAX_HEIGHT: number)
-	local VIEW_WIDTH = MAX_WIDTH
-	local VIEW_HEIGHT = MAX_HEIGHT
+return function (max_resolution: vector, view_resolution: vector?)
+	const IMAGE_MEMSIZE = max_resolution.x * max_resolution.y * 4
+	const IMAGE = buffer.create(IMAGE_MEMSIZE)
+	const Z = buffer.create(IMAGE_MEMSIZE)
+
+	-- View settings
+	local VIEW_RESOLUTION = view_resolution or max_resolution
+	local VIEW_WIDTH = VIEW_RESOLUTION.x
+	local VIEW_HEIGHT = VIEW_RESOLUTION.y
+	local VIEW_ROW_OFFSET = VIEW_WIDTH * 4
 
 	local WIDTH_M_1 = VIEW_WIDTH - 1
 	local HEIGHT_M_1 = VIEW_HEIGHT - 1
 	local ASPECT_RATIO = VIEW_WIDTH / VIEW_HEIGHT
-	local IMAGE_ROW_OFFSET = 4 * VIEW_WIDTH
 
-	const IMAGE_MEMSIZE = IMAGE_ROW_OFFSET * VIEW_HEIGHT
-	const IMAGE = buffer.create(IMAGE_MEMSIZE)
-	const Z = buffer.create(IMAGE_MEMSIZE)
-
+	-- Atmosphere settings
 	local AMBIENT = 0.4 -- base light (0–1)
 	local LIGHT_DIR = vector.normalize(vector.one)
 
 	const SKYBOX_TEXTURES = table.clone(DEFAULT_SKYBOX_TEXTURES)
 	const SKYBOX_TRANSFORMS = table.create(24) :: {vector}
-
-	local CAMERA_DIRTY = false
 	
 	-- Camera settings
 	local POSITION = vector.zero
 	local WORLD_UP = vector.create(0, 1, 0)
 	local YAW, PITCH, ROLL = 0, 0, 0
+
+	local CAMERA_DIRTY = false
 
 	-- Derived camera settings
 	local RIGHT = GLOBAL_RIGHT
@@ -275,18 +278,28 @@ return function (MAX_WIDTH: number, MAX_HEIGHT: number)
 		if bottom_id and bottom_id ~= SKYBOX_TEXTURES[6] then SKYBOX_TEXTURES[6] = bottom_id end
 	end
 
-	const function RESIZE(width: number, height: number): ()
-		if width * height > MAX_WIDTH * MAX_HEIGHT then
-			error "The product of the resize dimensions exceeded that of the given maximum's."
+	const function SET_VIEW_RESOLUTION(view_resolution: vector): ()
+		const view_width = view_resolution.x
+		const view_height = view_resolution.y
+
+		if view_width < 0 or view_height < 0 then
+			error "Invalid view resolution"
+		end
+		if view_width > max_resolution.x then
+			error "New view width cannot be greater than the max width"
+		end
+		if view_height > max_resolution.y then
+			error "New view height cannot be greater than the max height"
 		end
 
-		VIEW_WIDTH = width
-		VIEW_HEIGHT = height
+		VIEW_RESOLUTION = view_resolution
+		VIEW_WIDTH = view_width
+		VIEW_HEIGHT = view_height
+		VIEW_ROW_OFFSET = VIEW_WIDTH * 4
 
 		WIDTH_M_1 = VIEW_WIDTH - 1
 		HEIGHT_M_1 = VIEW_HEIGHT - 1
 		ASPECT_RATIO = VIEW_WIDTH / VIEW_HEIGHT
-		IMAGE_ROW_OFFSET = 4 * width
 
 		-- Recalculate FOV for the x-axis
 		TAN_X = TAN_Y * ASPECT_RATIO
@@ -580,7 +593,7 @@ return function (MAX_WIDTH: number, MAX_HEIGHT: number)
 		if y_middle > y_end   then y_middle = y_end   end
 
 		-- Precompute row offset into image buffer
-		local row_stride = y_start * IMAGE_ROW_OFFSET
+		local row_stride = y_start * VIEW_ROW_OFFSET
 
 		-- Rasterize the top half of triangle (a --> b)
 		for y = y_start, y_middle - 1 do
@@ -668,7 +681,7 @@ return function (MAX_WIDTH: number, MAX_HEIGHT: number)
 				offset += 4
 			end
 
-			row_stride += IMAGE_ROW_OFFSET
+			row_stride += VIEW_ROW_OFFSET
 		end
 
 		-- Adjust the split if discretization misses the true middle scanline
@@ -760,7 +773,7 @@ return function (MAX_WIDTH: number, MAX_HEIGHT: number)
 				offset += 4
 			end
 
-			row_stride += IMAGE_ROW_OFFSET
+			row_stride += VIEW_ROW_OFFSET
 		end
 	end
 
@@ -1041,7 +1054,7 @@ return function (MAX_WIDTH: number, MAX_HEIGHT: number)
 
 		clear = CLEAR;
 		render = RENDER;
-		resize = RESIZE;
+		setViewResolution = SET_VIEW_RESOLUTION;
 		getImageBuffer = GET_IMAGE_BUFFER;
 	}
 end
