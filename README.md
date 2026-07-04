@@ -1,25 +1,25 @@
 # kosmos
-[Experimental] Platform-agnostic, 3D graphics software rasterizer written in Luau
+Platform-agnostic, 3D graphics software rasterizer written in Luau
 
-[![Last Commit](https://img.shields.io/github/last-commit/AnotherSubatomo/kosmos/main)](https://github.com/AnotherSubatomo/kosmos/commits/main/) [![License: MPL-2.0](https://img.shields.io/badge/License-MPL2.0-yellow.svg?)](https://opensource.org/licenses/MPL-2.0)
+[![Last Commit](https://img.shields.io/github/last-commit/AnotherSubatomo/kosmos/main)](https://github.com/AnotherSubatomo/kosmos/commits/main/) [![License: MPL-2.0](https://img.shields.io/badge/License-MPL2.0-yellow.svg?)](https://opensource.org/licenses/MPL-2.0) ![Experimental](https://img.shields.io/badge/Experimental-yellow.svg) ![Stable](https://img.shields.io/badge/Stable-blue.svg)
 
 ---
 
-kosmos is a minimal, single-file, software rasterizer written in pure Luau, that doesn't  depend on any specific runtime (platform-agnostic). Renderers for both the [web](/renderer/web/) and [Roblox](/renderer/Roblox/) are available.
+kosmos is a minimal, single-file, software rasterizer written in pure Luau, that doesn't depend on any specific runtime (platform-agnostic). Renderers for both the [web](/renderer/web/) and [Roblox](/renderer/Roblox/) are available.
 
 See it in action with the YouTube video below:
 
 <div align="center">
 
-[![Library Showcase](https://img.youtube.com/vi/Pdrq_dtuAUM/hqdefault.jpg)](https://www.youtube.com/watch?v=Pdrq_dtuAUM)
+[![Library Showcase](https://img.youtube.com/vi/w1rOZ4TUQhA/hqdefault.jpg)](https://www.youtube.com/watch?v=w1rOZ4TUQhA)
 
 </div>
 
 ## Usage
-Upon requiring kosmos, it will return a function with two arguments for `width` and `height` respectively.
+Upon requiring kosmos, it will return a function with two arguments for `max_resolution` (the maximum image resolution allowed to be renderable) and `view_resolution` (the actual image resolution planned to render, it is optional, and will default to `max_resolution`).
 ```luau
-local WIDTH, HEIGHT = 320, 240
-local kosmos = require("path/to/kosmos")(WIDTH, HEIGHT)
+local MAX_RESOLUTION = vector.create(320, 240)
+local kosmos = require("path/to/kosmos")(MAX_RESOLUTION)
 ```
 
 Upon supplementing its parameters, the function will then return the entire library for manipulating the rasterizer's runtime state. *Do note that every invocations of the function returns a unique runtime state.* 
