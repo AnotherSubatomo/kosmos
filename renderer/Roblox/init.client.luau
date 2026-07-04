@@ -13,9 +13,10 @@ const New = Instance.new
 const DebugBuffer = require("@self/DebugBuffer")
 
 const program = require("./kosmos-renderer/demo")
+const max_resolution = program.max_resolution
 const frame = program.frame
 const set_input = program.set_input
-const set_resize = program.set_resize
+const set_view_resolution = program.set_view_resolution
 const get_frame_budget_consumed = program.get_frame_budget_consumed
 
 const THEME_COLOR = Color3.fromHex 'c86809'
@@ -159,7 +160,7 @@ const function main()
 	const AspectRatio = New 'UIAspectRatioConstraint'
 	AspectRatio.Parent = Viewport
 
-	local view_size = Vector2.new(program.width, program.height)
+	local view_size = Vector2.new(max_resolution.x, max_resolution.y)
 	local write_buffer_size = view_size.X * view_size.Y * 4
 	local write_buffer = buffer.create(write_buffer_size)
 	AspectRatio.AspectRatio = view_size.X / view_size.Y
@@ -171,7 +172,7 @@ const function main()
 		const height = tonumber(height_str)
 		if not width or not height then return end
 
-		set_resize(width, height)
+		set_view_resolution(vector.create(width, height))
 
 		view_size = Vector2.new(width, height)
 		write_buffer_size = view_size.X * view_size.Y * 4

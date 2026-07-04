@@ -30,6 +30,7 @@ const fs = require("@std/fs")
 type ServerSocket = net.ServerWebSocket
 
 const program = require("../demo")
+const max_resolution = program.max_resolution
 
 const FPS_DELTA = 1/60
 const SITE_PORT = 8000
@@ -64,7 +65,7 @@ const function on_server_ws_open(ws: ServerSocket): ()
 	print("[Server]: Websocket opened!")
 
 	-- Initially send the set-up data...
-	ws_client_resize(ws, program.width, program.height)
+	ws_client_resize(ws, max_resolution.x, max_resolution.y)
 
 	task.wait(1)
 
@@ -86,7 +87,7 @@ const function on_server_ws_message(ws: ServerSocket, message: string | buffer):
 		)
 	elseif json_case == "resize" then
 		const packet = json_data :: JS_ResizePacket
-		program.set_resize(packet.width, packet.height)
+		program.set_view_resolution(vector.create(packet.width, packet.height))
 		ws_client_resize(ws, packet.width, packet.height)
 		-- ^ send it back to validate resize request
 	end

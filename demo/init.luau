@@ -4,8 +4,7 @@
 --!native
 
 -- Renderer constants
-const VIEW_WIDTH = 4 * 85
-const VIEW_HEIGHT = 3 * 85
+const MAX_RESOLUTION = vector.create(4 * 85, 3 * 85)
 
 -- Demo constants
 const SPEED = 8
@@ -20,7 +19,7 @@ const CHUNK_SIZE = 8
 const chunk_render_square = CHUNK_RENDER_RADIUS * CHUNK_RENDER_RADIUS
 
 -- Require assets
-const kosmos = require("./src")(VIEW_WIDTH, VIEW_HEIGHT)
+const kosmos = require("./src")(MAX_RESOLUTION)
 const obj_parser = require("./tool/obj_parser")
 const skybox_maker = require("./demo/skybox")
 
@@ -230,10 +229,9 @@ const function GET_FRAME_BUDGET_CONSUMED(): (number)
 end
 
 return {
-	width = VIEW_WIDTH,
-	height = VIEW_HEIGHT,
+	max_resolution = MAX_RESOLUTION,
 	frame = FRAME,
 	set_input = SET_INPUT,
-	set_resize = kosmos.resize,
+	set_view_resolution = kosmos.setViewResolution,
 	get_frame_budget_consumed = GET_FRAME_BUDGET_CONSUMED, 
 }
