@@ -8,21 +8,28 @@
 --!native
 
 _G.ROBLOX = true
+const New = Instance.new
 
-local program = require("./kosmos-renderer/demo")
-local frame = program.frame
-local input = program.input
-local get_frame_budget_consumed = program.get_frame_budget_consumed
+const DebugBuffer = require("@self/DebugBuffer")
 
-local view_size = Vector2.new(program.width, program.height)
+const program = require("./kosmos-renderer/demo")
+const frame = program.frame
+const set_input = program.set_input
+const set_resize = program.set_resize
+const get_frame_budget_consumed = program.get_frame_budget_consumed
 
-local W, S, A, D, E, Q = 119, 115, 97, 100, 101, 113
+const THEME_COLOR = Color3.fromHex 'c86809'
+const THEME_PADDING = UDim.new(0, 4)
+const THEME_PADDING_HALF = UDim.new(0, THEME_PADDING.Offset / 2)
 
-local function GetMoveDirection(keys: {InputObject}): (vector)
+const EMPTY_STRING = ''
+const W, S, A, D, E, Q = 119, 115, 97, 100, 101, 113
+
+const function GetMoveDirection(keys: {InputObject}): (vector)
 	local right_move, up_move, forward_move = 0, 0, 0
 
 	for _, key in keys do
-		local code = key.KeyCode.Value
+		const code = key.KeyCode.Value
 
 		if code == W then forward_move += 1
 		elseif code == S then forward_move -= 1
@@ -36,69 +43,186 @@ local function GetMoveDirection(keys: {InputObject}): (vector)
 	return vector.create(right_move, up_move, forward_move)
 end
 
-local function main()
-	local New = Instance.new
-	local Players = game:GetService 'Players'
-	local Asset = game:GetService 'AssetService'
-	local Run = game:GetService 'RunService'
-	local UserInput = game:GetService 'UserInputService'
+const function ListFrame(direction: Enum.FillDirection): (Frame)
+	const frame = New 'Frame'
+	frame.AutomaticSize = Enum.AutomaticSize.XY
+	frame.Size = UDim2.fromScale(0, 0)
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
 
-	local Client = Players.LocalPlayer
+	const layout = New 'UIListLayout'
+	layout.FillDirection = direction
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = THEME_PADDING
+	layout.Parent = frame
 
-	local UI = New 'ScreenGui'
+	return frame
+end
+
+const function Snap(ui: GuiObject, corner: Vector2, padding: number): ()
+	const x, y = corner.X, corner.Y
+	ui.AnchorPoint = corner
+	ui.Position = UDim2.new(x, (x > 0 and -1 or 1) * padding, y, (y > 0 and -1 or 1) * padding)
+end
+
+const function ThemeBorder(ui: GuiObject): ()
+	const padder = New 'UIPadding'
+	padder.PaddingLeft = THEME_PADDING
+	padder.PaddingRight = THEME_PADDING
+	padder.PaddingTop = THEME_PADDING_HALF
+	padder.PaddingBottom = THEME_PADDING_HALF
+
+	const border = New 'UIStroke'
+	border.Color = THEME_COLOR
+	border.Thickness = 0.75
+	border.LineJoinMode = Enum.LineJoinMode.Round
+	border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+	const corner = New 'UICorner'
+	corner.CornerRadius = THEME_PADDING
+
+	padder.Parent = ui
+	border.Parent = ui
+	corner.Parent = ui
+end
+
+const function ThemeText<T>(text_ui: (TextLabel | TextBox | TextButton) & T): (T)
+	text_ui.AutomaticSize = Enum.AutomaticSize.XY
+	text_ui.Size = UDim2.fromScale(0, 0)
+	text_ui.BackgroundTransparency = 1
+	text_ui.BorderSizePixel = 0
+	text_ui.ZIndex = 1
+	text_ui.FontFace = Font.fromName 'RobotoMono'
+	text_ui.TextColor3 = THEME_COLOR
+	text_ui.TextSize = 12
+	return text_ui
+end
+
+const function Form(callback: (...string) -> (), submit_text: string, ...: string): (Frame)
+	const inputs_n = select('#', ...)
+	const inputs = table.create(inputs_n) :: {TextBox}
+	const input_values = table.create(inputs_n, EMPTY_STRING)
+	const container = ListFrame(Enum.FillDirection.Horizontal)
+
+	for order, placeholder in {...} do
+		const input = ThemeText(New 'TextBox')
+		input.PlaceholderText = placeholder
+		input.LayoutOrder = order
+		input.Text = EMPTY_STRING
+		input.Parent = container
+		inputs[order] = input
+		ThemeBorder(input)
+	end
+
+	const submit = ThemeText(New 'TextButton')
+	submit.Text = submit_text
+	submit.LayoutOrder = inputs_n + 1
+	submit.Parent = container
+	ThemeBorder(submit)
+
+	const function submit_handler(): ()
+		for order, input in inputs do
+			input_values[order] = input.Text
+		end
+		callback(unpack(input_values))
+	end
+
+	submit.Activated:Connect(submit_handler)
+	return container
+end
+
+const function main()
+	const Players = game:GetService 'Players'
+	const Asset = game:GetService 'AssetService'
+	const Run = game:GetService 'RunService'
+	const UserInput = game:GetService 'UserInputService'
+
+	const Client = Players.LocalPlayer
+
+	const UI = New 'ScreenGui'
 	UI.ResetOnSpawn = false
 	UI.IgnoreGuiInset = true
 	UI.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-	local FrameBudgetDebug = New 'TextLabel'
-	FrameBudgetDebug.AutomaticSize = Enum.AutomaticSize.XY
-	FrameBudgetDebug.BackgroundColor3 = Color3.fromHex '000000'
-	FrameBudgetDebug.BorderColor3 = Color3.fromHex '000000'
-	FrameBudgetDebug.BorderSizePixel = 2
-	FrameBudgetDebug.AnchorPoint = Vector2.new(1, 0)
-	FrameBudgetDebug.Position = UDim2.new(1, -20, 0, 20)
-	FrameBudgetDebug.Size = UDim2.fromScale(0, 0)
-	FrameBudgetDebug.ZIndex = 1
-	FrameBudgetDebug.FontFace = Font.fromName 'RobotoMono'
-	FrameBudgetDebug.TextColor3 = Color3.fromHex 'c86809'
-	FrameBudgetDebug.TextSize = 12
-
-	local Backdrop = New 'Frame'
+	const Backdrop = New 'Frame'
 	Backdrop.Size = UDim2.fromScale(1, 1)
 	Backdrop.BackgroundColor3 = Color3.fromHex '000000'
 	Backdrop.ZIndex = -1
 
-	local Viewport = New 'ImageLabel'
+	const Viewport = New 'ImageLabel'
 	Viewport.Size = UDim2.fromScale(1, 1)
 	Viewport.Position = UDim2.fromScale(0.5, 0.5)
 	Viewport.AnchorPoint = Vector2.new(0.5, 0.5)
 	Viewport.BackgroundTransparency = 1
 	Viewport.ResampleMode = Enum.ResamplerMode.Pixelated
 
-	local AspectRatio = New 'UIAspectRatioConstraint'
-	AspectRatio.AspectRatio = view_size.X / view_size.Y
+	const AspectRatio = New 'UIAspectRatioConstraint'
 	AspectRatio.Parent = Viewport
 
-	local Image = Asset:CreateEditableImage { Size = view_size }
-	local ImageContent = Content.fromObject(Image)
+	local view_size = Vector2.new(program.width, program.height)
+	local write_buffer_size = view_size.X * view_size.Y * 4
+	local write_buffer = buffer.create(write_buffer_size)
+	AspectRatio.AspectRatio = view_size.X / view_size.Y
+	Viewport.ImageRectSize = view_size
 
-	Run.PreRender:Connect(function(delta: number)
-		local mouse_delta = (UserInput:GetMouseDelta() :: any) :: vector
-		local move_direction = GetMoveDirection(UserInput:GetKeysPressed())
-		input(mouse_delta, move_direction)
+	const function resize_handler(width_str: string, height_str: string): ()
+		Run.PreSimulation:Wait()
+		const width = tonumber(width_str)
+		const height = tonumber(height_str)
+		if not width or not height then return end
 
-		local ImageBuffer = frame(delta)
-		Image:WritePixelsBuffer(Vector2.zero, view_size, ImageBuffer)
+		set_resize(width, height)
 
-		local budget = get_frame_budget_consumed() * 1000 // 1 / 1000
-		FrameBudgetDebug.Text = `Frame budget consumed: {budget}%`
-	end)
+		view_size = Vector2.new(width, height)
+		write_buffer_size = view_size.X * view_size.Y * 4
+		write_buffer = buffer.create(write_buffer_size)
+		AspectRatio.AspectRatio = view_size.X / view_size.Y
+		Viewport.ImageRectSize = view_size
+	end
+
+	const DebugMenu = ThemeText(New 'TextLabel')
+	Snap(DebugMenu, Vector2.new(0, 1), 20)
+	DebugMenu.TextXAlignment = Enum.TextXAlignment.Right
+	DebugMenu.RichText = true
+
+	const ConfigMenu = ListFrame(Enum.FillDirection.Vertical)
+	Snap(ConfigMenu, Vector2.new(1, 0), 20)
+
+	const Resizer = Form(resize_handler, 'Resize', 'Width', 'Height')
+	Resizer.Parent = ConfigMenu
+
+	const Image = Asset:CreateEditableImage { Size = view_size }
+	const ImageContent = Content.fromObject(Image)
+
+	const function render(delta: number): ()
+		const mouse_delta = (UserInput:GetMouseDelta() :: any) :: vector
+		const move_direction = GetMoveDirection(UserInput:GetKeysPressed())
+		set_input(mouse_delta, move_direction)
+
+		const ImageBuffer = frame(delta)
+		buffer.copy(write_buffer, 0, ImageBuffer, 0, write_buffer_size)
+		Image:WritePixelsBuffer(Vector2.zero, view_size, write_buffer)
+
+		const budget = get_frame_budget_consumed() * 1000 // 1 / 1000
+
+		DebugBuffer.write('Frame budget consumed (%)', `<b>{budget}</b>`)
+		DebugMenu.Text = DebugBuffer.flush()
+	end
+
+	Run.PreRender:Connect(render)
 
 	Viewport.ImageContent = ImageContent
 	Viewport.Parent = UI
 	Backdrop.Parent = UI
-	FrameBudgetDebug.Parent = UI
+	DebugMenu.Parent = UI
+	ConfigMenu.Parent = UI
 	UI.Parent = Client.PlayerGui
+
+	repeat task.wait() until Client.Character
+	const Character = Client.Character :: Model
+	const Humanoid = Character:WaitForChild "Humanoid" :: Humanoid
+
+	Humanoid.WalkSpeed = 0
 end
 
 main()

@@ -9,7 +9,7 @@
 --!optimize 2
 --!native
 
-type JS_InputData = {
+type JS_InputPacket = {
 	dx: number,
 	dy: number,
 	right: number,
@@ -17,28 +17,32 @@ type JS_InputData = {
 	forward: number,
 }
 
-local json = require("@std/json")
-local task = require("@std/task")
-local net = require("@lute/net")
-local fs = require("@std/fs")
+type JS_ResizePacket = {
+	width: number,
+	height: number,
+}
 
-local program = require("../demo")
-local frame = program.frame
-local input = program.input
-local get_frame_budget_consumed = program.get_frame_budget_consumed
+const json = require("@std/json")
+const task = require("@std/task")
+const net = require("@lute/net")
+const fs = require("@std/fs")
 
-local FPS_DELTA = 1/60
-local SITE_PORT = 8000
-local WEBSOCKET_PORT = 8080
+type ServerSocket = net.ServerWebSocket
+
+const program = require("../demo")
+
+const FPS_DELTA = 1/60
+const SITE_PORT = 8000
+const WEBSOCKET_PORT = 8080
 
 local CURRENT_PROGRAM_RUNTIME: thread?
 
-local function main_loop(ws: net.ServerWebSocket): ()
+const function main_loop(ws: ServerSocket): ()
 	while true do
 		task.wait(FPS_DELTA)
 
-		local image = frame(FPS_DELTA)
-		local budget = get_frame_budget_consumed() * 1000 // 1 / 1000
+		const image = program.frame(FPS_DELTA)
+		const budget = program.get_frame_budget_consumed() * 1000 // 1 / 1000
 
 		ws:send(image)
 		ws:send( json.serialize {
@@ -48,15 +52,19 @@ local function main_loop(ws: net.ServerWebSocket): ()
 	end
 end
 
-local function on_server_ws_open(ws: net.ServerWebSocket): ()
+const function ws_client_resize(ws: ServerSocket, width: number, height: number): ()
+	ws:send( json.serialize {
+		case = "resize",
+		width = width,
+		height = height,
+	})
+end
+
+const function on_server_ws_open(ws: ServerSocket): ()
 	print("[Server]: Websocket opened!")
 
 	-- Initially send the set-up data...
-	ws:send( json.serialize {
-		case = "init",
-		width = program.width,
-		height = program.height,
-	})
+	ws_client_resize(ws, program.width, program.height)
 
 	task.wait(1)
 
@@ -64,17 +72,27 @@ local function on_server_ws_open(ws: net.ServerWebSocket): ()
 	CURRENT_PROGRAM_RUNTIME = task.spawn(main_loop, ws)
 end
 
-local function on_server_ws_message(ws: net.ServerWebSocket, message: string | buffer): ()
+const function on_server_ws_message(ws: ServerSocket, message: string | buffer): ()
 	if type(message) == "buffer" then return end
-	local input_data = json.deserialize(message) :: JS_InputData
+	const json_data = json.deserialize(message) :: {case: string} & {any}
+	if typeof(json_data) ~= "table" then return end
+	const json_case = json_data.case
 
-	input(
-		vector.create(input_data.dx, input_data.dy),
-		vector.create(input_data.right, input_data.up, input_data.forward)
-	)
+	if json_case == "input" then
+		const packet = json_data :: JS_InputPacket
+		program.set_input(
+			vector.create(packet.dx, packet.dy),
+			vector.create(packet.right, packet.up, packet.forward)
+		)
+	elseif json_case == "resize" then
+		const packet = json_data :: JS_ResizePacket
+		program.set_resize(packet.width, packet.height)
+		ws_client_resize(ws, packet.width, packet.height)
+		-- ^ send it back to validate resize request
+	end
 end
 
-local function on_server_ws_close(ws: net.ServerWebSocket, code: number, message: string): ()
+const function on_server_ws_close(ws: ServerSocket, code: number, message: string): ()
 	print("[Server]: Websocket closed!")
 
 	if CURRENT_PROGRAM_RUNTIME then
@@ -83,7 +101,7 @@ local function on_server_ws_close(ws: net.ServerWebSocket, code: number, message
 	end
 end
 
-local function handler(request: net.ReceivedRequest, server: net.Server): (net.ServerResponse)
+const function handler(request: net.ReceivedRequest, server: net.Server): (net.ServerResponse)
 	return fs.readFileToString('./renderer/web/index.html')
 end
 

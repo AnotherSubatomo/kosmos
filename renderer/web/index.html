@@ -32,14 +32,58 @@
 				Courier,
 				monospace;
 		}
+
+		.settings {
+			font-size: 8px;
+			position: absolute;
+			top: 10px;
+			right: 10px;
+			text-align: right;
+			color: white;
+			font-family:
+				'Roboto Mono',
+				'Courier New',
+				Courier,
+				monospace;
+		}
+
+		input, select, textarea, button {
+			font: inherit;
+			color: inherit;
+			outline: none;
+			border: 1px solid white;
+			padding: 3px;
+			border-radius: 4px;
+			background-color: transparent;
+		}
+
+		summary {
+			padding-bottom: 4px;
+		}
 	</style>
 </head>
 <body>
-	<div id="budget_widget" class="debug">
-		Frame budget consumed: 0%
+	<div class="debug">
+		<p id="budget_widget">Frame budget consumed: 0%</p>
 	</div>
+
+	<div class="settings">
+		<details>
+			<summary>Resize canvas</summary>
+			<form id="resizer">
+				<input type="number" id="width" placeholder="Width">
+				<input type="number" id="height" placeholder="Height">
+				<button type="submit">Resize</button>
+			</form>
+		</details>
+	</div>
+
 	<canvas id="canvas">
 		<script>
+			canvas.style.width = "100vw";
+			canvas.style.height = "100vh";
+			canvas.style.objectFit = "contain";
+
 			// Handle user inputs
 			let delta_x = 0, delta_y = 0, dont_record_delta = true
 
@@ -103,12 +147,16 @@
 			// Open a websocket to the server port
 			const socket = new WebSocket('ws://localhost:8080');
 
+			function relay(relay_case, relay_content) {
+				relay_content.case = relay_case
+				socket.send(JSON.stringify(relay_content))
+			}
+
 			// Prepare canvas context
 			const ctx = canvas.getContext("2d");
 			// * temporarily set image-related data to some garbage value with a relevant type
-			let width = 1;
-			let height = 1;
-			let image_data = new ImageData(width, height);
+			let image_data = new ImageData(1, 1);
+			let image_memsize = 4;
 
 			socket.addEventListener('open', (event) => {
 				console.log("[Client]: Websocket opened!");
@@ -124,20 +172,11 @@
 					const json = JSON.parse(data);
 					const json_case = json.case;
 
-					if (json_case == "init") {
-						width = json.width;
-						height = json.height;
-						image_data = new ImageData(width, height);
-
-						// Initialize the canvas to adapt the program's configuration
-						canvas.width = width;
-						canvas.height = height;
-
-						canvas.style.width = "100vw";
-						canvas.style.height = "100vh";
-						canvas.style.objectFit = "contain";
-
-						console.log('[Client]: Initializing canvas with the following config:', json);
+					if (json_case == "resize") {
+						canvas.width = json.width;
+						canvas.height = json.height;
+						image_data = new ImageData(json.width, json.height);
+						image_memsize = json.width * json.height * 4;
 
 					} else if (json_case == "debug") {
 						budget_widget.textContent = "Frame budget consumed: " + json.budget + "%";
@@ -147,10 +186,10 @@
 					if (!(data instanceof Blob)) return;
 
 					// Send user input
-					socket.send(JSON.stringify(get_user_inputs()));
+					relay("input", get_user_inputs());
 
 					// Convert the BLOB into a buffer
-					const buffer = await (data).arrayBuffer();
+					const buffer = (await (data).bytes()).subarray(0, image_memsize);
 					//console.log('[Client]: Received BLOB:', buffer);
 
 					// Wrap the buffer in a Uint8ClampedArray view
@@ -165,6 +204,18 @@
 			socket.addEventListener('close', (event) => {
 				console.log("[Client]: Websocket closed!");
 			});
+
+			// Handle canvas resizes
+			resizer.addEventListener('submit', (event) => {
+				event.preventDefault();
+
+				const new_width = parseInt(document.getElementById('width').value, 10);
+				const new_height = parseInt(document.getElementById('height').value, 10);
+				if (!(new_width && new_height)) return;
+
+				// Relay change to Luau canvas
+				relay("resize", {"width": new_width, "height": new_height});
+			})
 		</script>
 	</canvas>
 </body>
