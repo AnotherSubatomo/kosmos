@@ -152,24 +152,24 @@ const function intersect(a: vector, auv: vector, b: vector, buv: vector): (vecto
 	end
 end
 
-return function (max_width: number, max_height: number)
-	local VIEW_WIDTH = max_width
-	local VIEW_HEIGHT = max_height
+return function (MAX_WIDTH: number, MAX_HEIGHT: number)
+	local VIEW_WIDTH = MAX_WIDTH
+	local VIEW_HEIGHT = MAX_HEIGHT
 
 	local WIDTH_M_1 = VIEW_WIDTH - 1
 	local HEIGHT_M_1 = VIEW_HEIGHT - 1
 	local ASPECT_RATIO = VIEW_WIDTH / VIEW_HEIGHT
-
 	local IMAGE_ROW_OFFSET = 4 * VIEW_WIDTH
-	local IMAGE_MEMSIZE = IMAGE_ROW_OFFSET * VIEW_HEIGHT
-	local IMAGE = buffer.create(IMAGE_MEMSIZE)
-	local Z = buffer.create(IMAGE_MEMSIZE)
+
+	const IMAGE_MEMSIZE = IMAGE_ROW_OFFSET * VIEW_HEIGHT
+	const IMAGE = buffer.create(IMAGE_MEMSIZE)
+	const Z = buffer.create(IMAGE_MEMSIZE)
 
 	local AMBIENT = 0.4 -- base light (0–1)
 	local LIGHT_DIR = vector.normalize(vector.one)
 
-	local SKYBOX_TEXTURES = table.clone(DEFAULT_SKYBOX_TEXTURES)
-	local SKYBOX_TRANSFORMS = table.create(24) :: {vector}
+	const SKYBOX_TEXTURES = table.clone(DEFAULT_SKYBOX_TEXTURES)
+	const SKYBOX_TRANSFORMS = table.create(24) :: {vector}
 
 	local CAMERA_DIRTY = false
 	
@@ -276,11 +276,7 @@ return function (max_width: number, max_height: number)
 	end
 
 	const function RESIZE(width: number, height: number): ()
-		const OLD_IMAGE_MEMSIZE = IMAGE_MEMSIZE
-		IMAGE_ROW_OFFSET = 4 * width
-		IMAGE_MEMSIZE = IMAGE_ROW_OFFSET * height
-
-		if IMAGE_MEMSIZE > OLD_IMAGE_MEMSIZE then
+		if width * height > MAX_WIDTH * MAX_HEIGHT then
 			error "The product of the resize dimensions exceeded that of the given maximum's."
 		end
 
@@ -290,6 +286,7 @@ return function (max_width: number, max_height: number)
 		WIDTH_M_1 = VIEW_WIDTH - 1
 		HEIGHT_M_1 = VIEW_HEIGHT - 1
 		ASPECT_RATIO = VIEW_WIDTH / VIEW_HEIGHT
+		IMAGE_ROW_OFFSET = 4 * width
 
 		-- Recalculate FOV for the x-axis
 		TAN_X = TAN_Y * ASPECT_RATIO
