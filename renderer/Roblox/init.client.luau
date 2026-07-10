@@ -24,24 +24,19 @@ const THEME_PADDING = UDim.new(0, 4)
 const THEME_PADDING_HALF = UDim.new(0, THEME_PADDING.Offset / 2)
 
 const EMPTY_STRING = ''
-const W, S, A, D, E, Q = 119, 115, 97, 100, 101, 113
 
-const function GetMoveDirection(keys: {InputObject}): (vector)
-	local right_move, up_move, forward_move = 0, 0, 0
+const function GetMoveDirection(intrinsic_move_vector: Vector3, keys: {InputObject}): (vector)
+	local up_move = 0
 
 	for _, key in keys do
 		const code = key.KeyCode.Value
 
-		if code == W then forward_move += 1
-		elseif code == S then forward_move -= 1
-		elseif code == A then right_move += 1
-		elseif code == D then right_move -= 1
-		elseif code == E then up_move += 1
-		elseif code == Q then up_move -= 1
+		if code == 101 then up_move += 1
+		elseif code == 113 then up_move -= 1
 		end
 	end
 
-	return vector.create(right_move, up_move, forward_move)
+	return vector.create(-intrinsic_move_vector.X, up_move, -intrinsic_move_vector.Z)
 end
 
 const function ListFrame(direction: Enum.FillDirection): (Frame)
@@ -140,10 +135,14 @@ const function main()
 
 	const Client = Players.LocalPlayer
 
+	const ClientCore = require(Client.PlayerScripts:WaitForChild 'PlayerModule') :: any
+	const ClientControls = ClientCore:GetControls()
+
 	const UI = New 'ScreenGui'
 	UI.ResetOnSpawn = false
 	UI.IgnoreGuiInset = true
 	UI.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	UI.DisplayOrder = -1
 
 	const Backdrop = New 'Frame'
 	Backdrop.Size = UDim2.fromScale(1, 1)
@@ -197,7 +196,9 @@ const function main()
 
 	const function render(delta: number): ()
 		const mouse_delta = (UserInput:GetMouseDelta() :: any) :: vector
-		const move_direction = GetMoveDirection(UserInput:GetKeysPressed())
+		const client_move_vector = ClientControls:GetMoveVector()
+		const keys_pressed = UserInput:GetKeysPressed()
+		const move_direction = GetMoveDirection(client_move_vector, keys_pressed)
 		set_input(mouse_delta, move_direction)
 
 		const ImageBuffer = frame(delta)
