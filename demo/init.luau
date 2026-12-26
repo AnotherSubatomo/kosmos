@@ -4,7 +4,13 @@
 --!native
 
 -- Renderer constants
-const MAX_RESOLUTION = vector.create(4 * 85, 3 * 85)
+const ASPECT_RATIO = vector.create(4, 3)
+const SCALE = 85
+const MAX_WIDTH = ASPECT_RATIO.x * SCALE
+const MAX_HEIGHT = ASPECT_RATIO.y * SCALE
+const MAX_RESOLUTION = vector.create(MAX_WIDTH, MAX_HEIGHT)
+const IMAGE = buffer.create(MAX_WIDTH * MAX_HEIGHT * 4)
+const W = buffer.create(MAX_WIDTH * MAX_HEIGHT * 4)
 
 -- Demo constants
 const SPEED = 8
@@ -16,10 +22,14 @@ const CHUNK_RENDER_RADIUS = 6
 const CHUNK_TILES = 8
 const CHUNK_SIZE = 8
 
+-- Playermodel bean parameters
+const PLAYER_HEIGHT = 4
+const PLAYER_THICKNESS = 2
+
 const chunk_render_square = CHUNK_RENDER_RADIUS * CHUNK_RENDER_RADIUS
 
 -- Require assets
-const kosmos = require("./src")(MAX_RESOLUTION)
+const kosmos = require("./src")(IMAGE, W, MAX_RESOLUTION)
 const obj_parser = require("./tool/obj_parser")
 const skybox_maker = require("./demo/skybox")
 
@@ -72,7 +82,6 @@ kosmos.setSkyboxTextures(
 )
 
 -- Prepare renderer runtime
-const IMAGE = kosmos.getImageBuffer()
 local OBJ_ROT_SPEED = 0.5
 
 local CAMERA_POSITION = vector.zero
@@ -203,7 +212,7 @@ end
 const function sync_playermodel(delta: number): ()
 end
 
-const function FRAME(delta: number): (buffer)
+const function FRAME(delta: number): ()
 	sync_input_events(delta)
 	sync_object_events(delta)
 	sync_chunks(delta)
@@ -215,13 +224,16 @@ const function FRAME(delta: number): (buffer)
 	const end_tick = os.clock()
 
 	BUDGET_CONSUMED_PERCENT = ((end_tick - start_tick) / delta) * 100
-
-	return IMAGE
 end
 
 const function SET_INPUT(new_mouse_delta: vector, new_move_direction: vector): ()
 	MOVE_DIRECTION = new_move_direction
 	MOUSE_DELTA = new_mouse_delta
+end
+
+const function SET_SCREEN_RESOLUTION(screen_resolution: vector): ()
+	kosmos.setRenderResolution(screen_resolution)
+	kosmos.setViewResolution(screen_resolution)
 end
 
 const function GET_FRAME_BUDGET_CONSUMED(): (number)
@@ -230,8 +242,9 @@ end
 
 return {
 	max_resolution = MAX_RESOLUTION,
+	image = IMAGE,
 	frame = FRAME,
 	set_input = SET_INPUT,
-	set_view_resolution = kosmos.setViewResolution,
+	set_screen_resolution = SET_SCREEN_RESOLUTION,
 	get_frame_budget_consumed = GET_FRAME_BUDGET_CONSUMED, 
 }

@@ -13,10 +13,11 @@ const New = Instance.new
 const DebugBuffer = require("@self/DebugBuffer")
 
 const program = require("./kosmos-renderer/demo")
+const image_buffer = program.image
 const max_resolution = program.max_resolution
 const frame = program.frame
 const set_input = program.set_input
-const set_view_resolution = program.set_view_resolution
+const set_screen_resolution = program.set_screen_resolution
 const get_frame_budget_consumed = program.get_frame_budget_consumed
 
 const THEME_COLOR = Color3.fromHex 'c86809'
@@ -171,7 +172,7 @@ const function main()
 		const height = tonumber(height_str)
 		if not width or not height then return end
 
-		set_view_resolution(vector.create(width, height))
+		set_screen_resolution(vector.create(width, height))
 
 		view_size = Vector2.new(width, height)
 		write_buffer_size = view_size.X * view_size.Y * 4
@@ -201,8 +202,8 @@ const function main()
 		const move_direction = GetMoveDirection(client_move_vector, keys_pressed)
 		set_input(mouse_delta, move_direction)
 
-		const ImageBuffer = frame(delta)
-		buffer.copy(write_buffer, 0, ImageBuffer, 0, write_buffer_size)
+		frame(delta)
+		buffer.copy(write_buffer, 0, image_buffer, 0, write_buffer_size)
 		Image:WritePixelsBuffer(Vector2.zero, view_size, write_buffer)
 
 		const budget = get_frame_budget_consumed() * 1000 // 1 / 1000

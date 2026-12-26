@@ -4,17 +4,17 @@
 --!native
 
 if _G.ROBLOX then
-	local Asset = game:GetService 'AssetService'
-	local TextureContent = Content.fromAssetId(11916675674)
+	const Asset = game:GetService 'AssetService'
+	const TextureContent = Content.fromAssetId(11916675674)
 
-	local Image = Asset:CreateEditableImageAsync(TextureContent)
-	local ImageSize = Image.Size
-	local ImageData = Image:ReadPixelsBuffer(Vector2.zero, ImageSize)
+	const Image = Asset:CreateEditableImageAsync(TextureContent)
+	const ImageSize = Image.Size
+	const ImageData = Image:ReadPixelsBuffer(Vector2.zero, ImageSize)
 	Image:Destroy()
 
 	return {
-		width = ImageSize.x,
-		height = ImageSize.y,
+		width = ImageSize.X,
+		height = ImageSize.Y,
 		data = ImageData
 	}
 else
