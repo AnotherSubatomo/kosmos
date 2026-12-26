@@ -16,10 +16,15 @@ See it in action with the YouTube video below:
 </div>
 
 ## Usage
-Upon requiring kosmos, it will return a function with two arguments for `max_resolution` (the maximum image resolution allowed to be renderable) and `view_resolution` (the actual image resolution planned to render, it is optional, and will default to `max_resolution`).
+Upon requiring kosmos, it will return a function with four arguments for `image` (the frame buffer), `w` (the depth buffer), `max_resolution` (the maximum image resolution allowed to be renderable), and `view_resolution` (the actual image resolution planned to render, it is optional, and will default to `max_resolution`).
 ```luau
-local MAX_RESOLUTION = vector.create(320, 240)
-local kosmos = require("path/to/kosmos")(MAX_RESOLUTION)
+local MAX_WIDTH = 320
+local MAX_HEIGHT = 240
+local MAX_RESOLUTION = vector.create(MAX_WIDTH, MAX_HEIGHT)
+local IMAGE = buffer.create(MAX_WIDTH * MAX_HEIGHT * 4)
+local W = buffer.create(MAX_WIDTH * MAX_HEIGHT * 4)
+
+local kosmos = require("path/to/kosmos")(IMAGE, W, MAX_RESOLUTION)
 ```
 
 Upon supplementing its parameters, the function will then return the entire library for manipulating the rasterizer's runtime state. *Do note that every invocations of the function returns a unique runtime state.* 
