@@ -1,9 +1,9 @@
 
 -- kosmos renderer, for the web
--- * can be ran by running `lute renderer/web`
+-- * can be ran by running `lute renderer/web/proxy`
 -- * works by serving the image data through a websocket,
 --   NOT by running Luau on the web through a VM nor
---   compiling it to WASM (though, that would be lovely)
+--   compiling it to WASM
 
 --!strict
 --!optimize 2
@@ -29,12 +29,12 @@ const fs = require("@std/fs")
 
 type ServerSocket = net.ServerWebSocket
 
-const program = require("../demo")
+const program = require("../../demo")
+const image = program.image
 const max_resolution = program.max_resolution
 
-const FPS_DELTA = 1/60
-const SITE_PORT = 8000
-const WEBSOCKET_PORT = 8080
+const FPS_DELTA = 1 / 60
+const PORT = 8000
 
 local CURRENT_PROGRAM_RUNTIME: thread?
 
@@ -42,7 +42,7 @@ const function main_loop(ws: ServerSocket): ()
 	while true do
 		task.wait(FPS_DELTA)
 
-		const image = program.frame(FPS_DELTA)
+		program.frame(FPS_DELTA)
 		const budget = program.get_frame_budget_consumed() * 1000 // 1 / 1000
 
 		ws:send(image)
@@ -87,7 +87,8 @@ const function on_server_ws_message(ws: ServerSocket, message: string | buffer):
 		)
 	elseif json_case == "resize" then
 		const packet = json_data :: JS_ResizePacket
-		program.set_view_resolution(vector.create(packet.width, packet.height))
+		const new_resolution = vector.create(packet.width, packet.height)
+		program.set_screen_resolution(new_resolution)
 		ws_client_resize(ws, packet.width, packet.height)
 		-- ^ send it back to validate resize request
 	end
@@ -103,25 +104,31 @@ const function on_server_ws_close(ws: ServerSocket, code: number, message: strin
 end
 
 const function handler(request: net.ReceivedRequest, server: net.Server): (net.ServerResponse)
-	return fs.readFileToString('./renderer/web/index.html')
+	const connection = request.headers.connection
+
+	if connection == "Upgrade" and request.headers.upgrade == "websocket" then
+		const success = server:upgrade(request)
+		if success then
+			print(`[Server]: Connection has been upgraded to a websocket!`)
+		end
+	elseif connection == "Shutdown" then
+		task.delay(2, server.close)
+		print(`[Server]: Shutting down...`)
+	else
+		return fs.readFileToString('./renderer/web/proxy/index.html')
+	end
+	return { status = 200 }
 end
 
--- Start the site server
-net.server.serve({
-	port = SITE_PORT,
+-- Start the server
+net.server.serve {
+	port = PORT,
 	handler = handler,
-})
-
-print(`[Server]: Site is now being hosted at {SITE_PORT}!`)
-
--- Start the server websocket
-net.server.serve({
-	port = WEBSOCKET_PORT,
 	websocket = {
 		open = on_server_ws_open,
 		message = on_server_ws_message,
 		close = on_server_ws_close,
 	}
-})
+}
 
-print(`[Server]: Websocket is now being hosted at {WEBSOCKET_PORT}!`)
+print(`[Server]: Site is now being hosted at {PORT}!`)
