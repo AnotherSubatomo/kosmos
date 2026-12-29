@@ -1,16 +1,13 @@
 
--- Physics-based skybox generator.
+-- Physics-based skybox generator
 -- SPDX-License-Identifier: CC0-1.0
 
 --!strict
 --!optimize 2
 --!native
 
-export type texture = {
-	width: number,
-	height: number,
-	data: buffer
-}
+const kosmogony = require("../../src")
+type texture = kosmogony.texture
 
 -- Coordinate system
 const WORLD_RIGHT = vector.create(1, 0, 0)

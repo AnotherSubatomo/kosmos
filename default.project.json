@@ -6,8 +6,7 @@
 			"kosmos-renderer": {
 				"$path": "renderer/Roblox",
 				"src": { "$path": "src" },
-				"demo": { "$path": "demo" },
-				"tool": { "$path": "tool" }
+				"demo": { "$path": "demo" }
 			}
 		}
 	}

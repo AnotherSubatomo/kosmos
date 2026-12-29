@@ -1,0 +1,320 @@
+
+-- Capsule-based player-model collision system
+-- SPDX-License-Identifier: CC0-1.0
+
+--!strict
+--!optimize 2
+--!native
+
+const kosmogony = require("../../src")
+type raw_mesh = kosmogony.raw_mesh
+
+-- Player collision parameters (capsule model)
+const PLAYER_HEIGHT    = 2
+const PLAYER_THICKNESS = 0.5
+
+const PLAYER_RADIUS      = PLAYER_THICKNESS / 2
+const PLAYER_HALF_HEIGHT = PLAYER_HEIGHT / 2
+
+-- Upright capsule: axis is the vertical segment
+const CAPSULE_SEGMENT_HALF_LEN   = PLAYER_HALF_HEIGHT - PLAYER_RADIUS
+const CAPSULE_SEGMENT_LEN        = CAPSULE_SEGMENT_HALF_LEN * 2
+const CAPSULE_SEGMENT_LEN_SQ     = CAPSULE_SEGMENT_LEN * CAPSULE_SEGMENT_LEN
+const CAPSULE_INV_SEGMENT_LEN_SQ = 1 / CAPSULE_SEGMENT_LEN_SQ
+
+const CAPSULE_SEGMENT_HALF_LEN_VEC_Y = vector.create(0, CAPSULE_SEGMENT_HALF_LEN, 0)
+const CAPSULE_RADIUS_VECTOR = vector.one * PLAYER_RADIUS
+const PLAYER_RADIUS_SQ      = PLAYER_RADIUS * PLAYER_RADIUS
+
+const COLLISION_ITERATIONS = 2
+const COLLISION_SKIN       = 0.001
+const GROUND_NORMAL_MIN_Y  = 0.7
+
+-- Threshold on squared lengths / denominators below which geometry is
+-- treated as degenerate (zero-length edge, zero-area triangle, zero distance)
+const ZERO_EPS = 1e-12
+
+-- Face is treated as a vertical wall when (normal.y / |normal|)^2 is below this
+const VERTICAL_WALL_EPS = 1e-6
+
+-- Closest pair between the vertical capsule axis and edge (edge_start -> +edge_delta).
+-- * The algorithm is adapted and modified from Christer Ericson's "Real-Time Collision Detection" at
+--   Section 5.1.9 "Closest Points of Two Line Segments" (pp. 148-150) on `ClosestPtSegmentSegment()`.
+const function try_edge(
+	closest_dist_sq: number,
+	closest_normal: vector?,
+	axis_base: vector,
+	edge_start: vector,
+	edge_delta: vector
+): (number, vector?)
+	const edge_len_sq = vector.dot(edge_delta, edge_delta)
+
+	-- Segment-segment (Ericson) with capsule axis d1 = (0, CAPSULE_SEGMENT_LEN, 0),
+	-- so every vector.dot(d1, x) reduces to a scalar multiply on the y component
+	const base_offset = axis_base - edge_start
+	const axis_dot_base_offset = CAPSULE_SEGMENT_LEN * base_offset.y
+	const edge_dot_base_offset = vector.dot(edge_delta, base_offset)
+
+	local axis_t = 0
+	local edge_t = 0
+
+	if edge_len_sq <= ZERO_EPS then
+		-- Degenerate edge: closest point on axis to edge_start
+		axis_t = math.clamp(-axis_dot_base_offset * CAPSULE_INV_SEGMENT_LEN_SQ, 0, 1)
+	else
+		const axis_dot_edge = CAPSULE_SEGMENT_LEN * edge_delta.y
+		-- = |axis_delta * edge_delta|^2; zero if edge is parallel to the axis
+		const axis_cross_edge_len_sq =
+			CAPSULE_SEGMENT_LEN_SQ * edge_len_sq - axis_dot_edge * axis_dot_edge
+		if axis_cross_edge_len_sq ~= 0 then
+			axis_t = math.clamp(
+				(axis_dot_edge * edge_dot_base_offset
+					- axis_dot_base_offset * edge_len_sq)
+					/ axis_cross_edge_len_sq,
+				0, 1
+			)
+		end
+		edge_t = (axis_dot_edge * axis_t + edge_dot_base_offset) / edge_len_sq
+		if edge_t < 0 then
+			edge_t = 0
+			axis_t = math.clamp(-axis_dot_base_offset * CAPSULE_INV_SEGMENT_LEN_SQ, 0, 1)
+		elseif edge_t > 1 then
+			edge_t = 1
+			axis_t = math.clamp(
+				(axis_dot_edge - axis_dot_base_offset) * CAPSULE_INV_SEGMENT_LEN_SQ,
+				0, 1
+			)
+		end
+	end
+
+	const edge_point = edge_start + edge_delta * edge_t
+	const axis_point = axis_base + vector.create(0, axis_t * CAPSULE_SEGMENT_LEN, 0)
+	const separation = axis_point - edge_point
+	const separation_dist_sq = vector.dot(separation, separation)
+
+	if separation_dist_sq < closest_dist_sq then
+		if separation_dist_sq > ZERO_EPS then
+			const inv_separation_len = 1 / math.sqrt(separation_dist_sq)
+			return separation_dist_sq, separation * inv_separation_len
+		end
+		return separation_dist_sq, nil -- exact overlap: fallback decided at the end
+	end
+
+	return closest_dist_sq, closest_normal
+end
+
+-- Closest pair between the vertical capsule axis and a vertex.
+const function try_vertex(
+	closest_dist_sq: number,
+	closest_normal: vector?,
+	axis_x: number,
+	axis_z: number,
+	axis_min_y: number,
+	axis_max_y: number,
+	vertex: vector
+): (number, vector?)
+	const closest_y = math.clamp(vertex.y, axis_min_y, axis_max_y)
+	const separation = vector.create(axis_x, closest_y, axis_z) - vertex
+	const separation_dist_sq = vector.dot(separation, separation)
+	if separation_dist_sq < closest_dist_sq then
+		if separation_dist_sq > ZERO_EPS then
+			const inv_separation_len = 1 / math.sqrt(separation_dist_sq)
+			return separation_dist_sq, separation * inv_separation_len
+		end
+		return separation_dist_sq, nil
+	end
+	return closest_dist_sq, closest_normal
+end
+
+-- Narrow-phase: vertical capsule axis vs triangle.
+-- Equivalent to segment [bottom,top] vs (triangle inflated by PLAYER_RADIUS):
+-- 2 face patches + 3 edge cylinders + 3 vertex spheres = 7 features
+const function capsule_vs_triangle(
+	axis_bottom: vector,
+	axis_top: vector,
+	tri_a: vector,
+	tri_b: vector,
+	tri_c: vector
+): (boolean, number, vector)
+	const axis_x = axis_bottom.x
+	const axis_z = axis_bottom.z
+	const axis_min_y = axis_bottom.y
+	const axis_max_y = axis_top.y
+
+	-- Rejection 1: expanded triangle AABB vs the capsule axis line
+	const tri_min = vector.min(tri_a, tri_b, tri_c) - CAPSULE_RADIUS_VECTOR
+	const tri_max = vector.max(tri_a, tri_b, tri_c) + CAPSULE_RADIUS_VECTOR
+	if axis_x < tri_min.x or axis_x > tri_max.x
+	or axis_z < tri_min.z or axis_z > tri_max.z
+	or axis_max_y < tri_min.y or axis_min_y > tri_max.y
+	then return false, 0, vector.zero end
+
+	-- Per-triangle setup shared by face / edge / vertex tests
+	const edge_01 = tri_b - tri_a
+	const edge_12 = tri_c - tri_b
+	const edge_20 = tri_a - tri_c
+	const face_normal_raw = vector.cross(edge_01, edge_12) -- |n| = 2 * triangle area
+	const face_normal_len_sq = vector.dot(face_normal_raw, face_normal_raw)
+	if face_normal_len_sq < ZERO_EPS then return false, 0, vector.zero end
+
+	-- Rejection 2: both axis endpoints on the same side of the plane and
+	-- farther than the capsule radius (squared compare: no sqrt, no division)
+	const plane_dot_at_base = vector.dot(axis_bottom - tri_a, face_normal_raw)
+	const plane_dot_delta_axis = CAPSULE_SEGMENT_LEN * face_normal_raw.y
+	const plane_dot_at_top = plane_dot_at_base + plane_dot_delta_axis
+	if plane_dot_at_base * plane_dot_at_top > 0 then
+		const plane_dot_nearest =
+			math.min(math.abs(plane_dot_at_base), math.abs(plane_dot_at_top))
+		if plane_dot_nearest * plane_dot_nearest > PLAYER_RADIUS_SQ * face_normal_len_sq then
+			return false, 0, vector.zero
+		end
+	end
+
+	local closest_dist_sq = PLAYER_RADIUS_SQ
+	local closest_normal: vector? = nil
+
+	-- Inflated face patch
+	if face_normal_raw.y * face_normal_raw.y > VERTICAL_WALL_EPS * face_normal_len_sq then
+		-- Non-wall (floor, ramp, ...): one candidate sample on the axis
+		const axis_t = math.clamp(-plane_dot_at_base / plane_dot_delta_axis, 0, 1)
+		const plane_dot_at_sample = plane_dot_at_base + axis_t * plane_dot_delta_axis
+		if plane_dot_at_sample * plane_dot_at_sample < closest_dist_sq * face_normal_len_sq then
+			const axis_sample = vector.create(axis_x, axis_min_y + axis_t * CAPSULE_SEGMENT_LEN, axis_z)
+			-- Edge functions are invariant along n, so evaluating at the axis
+			-- sample (not its plane projection) is valid and skips a division
+			if vector.dot(vector.cross(edge_01, axis_sample - tri_a), face_normal_raw) >= 0
+			and vector.dot(vector.cross(edge_12, axis_sample - tri_b), face_normal_raw) >= 0
+			and vector.dot(vector.cross(edge_20, axis_sample - tri_c), face_normal_raw) >= 0 then
+				closest_dist_sq = plane_dot_at_sample * plane_dot_at_sample / face_normal_len_sq
+				const inv_normal_len = 1 / math.sqrt(face_normal_len_sq)
+				const unit_normal = face_normal_raw * inv_normal_len
+				closest_normal = if plane_dot_at_sample >= 0 then unit_normal else unit_normal * -1
+			end
+		end
+	else
+		-- Vertical wall: plane distance is constant along the axis; the axis
+		-- overlaps the triangle for a t-interval. Each edge function is linear
+		-- in t, so clip t to [0,1] ∩ {all edge functions >= 0}
+		const edge_0_at_base = vector.dot(vector.cross(edge_01, axis_bottom - tri_a), face_normal_raw)
+		const edge_1_at_base = vector.dot(vector.cross(edge_12, axis_bottom - tri_b), face_normal_raw)
+		const edge_2_at_base = vector.dot(vector.cross(edge_20, axis_bottom - tri_c), face_normal_raw)
+		const edge_slope_0 = CAPSULE_SEGMENT_LEN * (edge_01.x * face_normal_raw.z - edge_01.z * face_normal_raw.x)
+		const edge_slope_1 = CAPSULE_SEGMENT_LEN * (edge_12.x * face_normal_raw.z - edge_12.z * face_normal_raw.x)
+		const edge_slope_2 = CAPSULE_SEGMENT_LEN * (edge_20.x * face_normal_raw.z - edge_20.z * face_normal_raw.x)
+
+		local axis_t_min, axis_t_max = 0, 1
+
+		if edge_slope_0 > 0 then
+			const clip_t_0 = -edge_0_at_base / edge_slope_0
+			if clip_t_0 > axis_t_min then axis_t_min = clip_t_0 end
+		elseif edge_slope_0 < 0 then
+			const clip_t_0 = -edge_0_at_base / edge_slope_0
+			if clip_t_0 < axis_t_max then axis_t_max = clip_t_0 end
+		elseif edge_0_at_base < 0 then
+			axis_t_min, axis_t_max = 1, 0
+		end
+
+		if edge_slope_1 > 0 then
+			const clip_t_1 = -edge_1_at_base / edge_slope_1
+			if clip_t_1 > axis_t_min then axis_t_min = clip_t_1 end
+		elseif edge_slope_1 < 0 then
+			const clip_t_1 = -edge_1_at_base / edge_slope_1
+			if clip_t_1 < axis_t_max then axis_t_max = clip_t_1 end
+		elseif edge_1_at_base < 0 then
+			axis_t_min, axis_t_max = 1, 0
+		end
+
+		if edge_slope_2 > 0 then
+			const clip_t_2 = -edge_2_at_base / edge_slope_2
+			if clip_t_2 > axis_t_min then axis_t_min = clip_t_2 end
+		elseif edge_slope_2 < 0 then
+			const clip_t_2 = -edge_2_at_base / edge_slope_2
+			if clip_t_2 < axis_t_max then axis_t_max = clip_t_2 end
+		elseif edge_2_at_base < 0 then
+			axis_t_min, axis_t_max = 1, 0
+		end
+
+		if axis_t_min <= axis_t_max then
+			const plane_dot_at_sample = plane_dot_at_base + axis_t_min * plane_dot_delta_axis
+			if plane_dot_at_sample * plane_dot_at_sample < closest_dist_sq * face_normal_len_sq then
+				closest_dist_sq = plane_dot_at_sample * plane_dot_at_sample / face_normal_len_sq
+				const inv_normal_len = 1 / math.sqrt(face_normal_len_sq)
+				const unit_normal = face_normal_raw * inv_normal_len
+				closest_normal = if plane_dot_at_sample >= 0 then unit_normal else unit_normal * -1
+			end
+		end
+	end
+
+	-- Edge cylinders and vertex spheres
+	closest_dist_sq, closest_normal = try_edge(closest_dist_sq, closest_normal, axis_bottom, tri_a, edge_01)
+	closest_dist_sq, closest_normal = try_edge(closest_dist_sq, closest_normal, axis_bottom, tri_b, edge_12)
+	closest_dist_sq, closest_normal = try_edge(closest_dist_sq, closest_normal, axis_bottom, tri_c, edge_20)
+	closest_dist_sq, closest_normal = try_vertex(closest_dist_sq, closest_normal, axis_x, axis_z, axis_min_y, axis_max_y, tri_a)
+	closest_dist_sq, closest_normal = try_vertex(closest_dist_sq, closest_normal, axis_x, axis_z, axis_min_y, axis_max_y, tri_b)
+	closest_dist_sq, closest_normal = try_vertex(closest_dist_sq, closest_normal, axis_x, axis_z, axis_min_y, axis_max_y, tri_c)
+
+	if closest_dist_sq < PLAYER_RADIUS_SQ then
+		local normal = closest_normal
+		if not normal then
+			-- Exact overlap (separation == 0): push out along the face normal,
+			-- toward whichever side the capsule center is on
+			const capsule_center = (axis_bottom + axis_top) * 0.5
+			const inv_normal_len = 1 / math.sqrt(face_normal_len_sq)
+			const unit_normal = face_normal_raw * inv_normal_len
+			normal = if vector.dot(capsule_center - tri_a, face_normal_raw) >= 0
+				then unit_normal
+				else unit_normal * -1
+		end
+		return true, PLAYER_RADIUS - math.sqrt(closest_dist_sq), normal :: vector
+	end
+
+	return false, 0, vector.zero
+end
+
+-- Resolves the player capsule at `capsule_center` against selected geometry.
+const function resolve_collisions(capsule_center: vector, object_meshes: {raw_mesh}, object_positions: {vector}): (vector, boolean, vector)
+	-- Initialize groundedness states
+	local grounded = false
+	local ground_normal = vector.create(0, 1, 0)
+
+	-- The two sphere centers of the capsule's axis segment
+	local axis_bottom = capsule_center - CAPSULE_SEGMENT_HALF_LEN_VEC_Y
+	local axis_top = capsule_center + CAPSULE_SEGMENT_HALF_LEN_VEC_Y
+
+	for _ = 1, COLLISION_ITERATIONS do
+		local no_hit = true
+
+		-- Resolve collision, for all candidate objects
+		for idx, object_mesh in object_meshes do
+			const object_position = object_positions[idx]
+			const object_vertices = object_mesh.vertices
+			const object_faces = object_mesh.faces
+
+			-- Resolve collision, for every triangle on the candidate object
+			for _, face in object_faces do
+				const va = object_vertices[face.x] + object_position
+				const vb = object_vertices[face.y] + object_position
+				const vc = object_vertices[face.z] + object_position
+				const hit, contact_depth, contact_normal = capsule_vs_triangle(axis_bottom, axis_top, va, vb, vc)
+
+				if hit then
+					capsule_center = capsule_center + contact_normal * (contact_depth + COLLISION_SKIN)
+					axis_bottom = capsule_center - CAPSULE_SEGMENT_HALF_LEN_VEC_Y
+					axis_top = capsule_center + CAPSULE_SEGMENT_HALF_LEN_VEC_Y
+					no_hit = false
+
+					if contact_normal.y > GROUND_NORMAL_MIN_Y then
+						grounded = true
+						ground_normal = contact_normal
+					end
+				end
+			end
+		end
+
+		if no_hit then break end
+	end
+
+	return capsule_center, grounded, ground_normal
+end
+
+return resolve_collisions
