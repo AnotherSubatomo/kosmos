@@ -1,0 +1,53 @@
+body {
+	margin: 0;
+	height: 100vh;
+	display: grid;
+	place-items: center;
+	background: black;
+}
+
+canvas {
+	image-rendering: pixelated; /* Sharp edges for Chrome/Safari */
+	image-rendering: crisp-edges; /* For Firefox */
+}
+
+.debug {
+	font-size: 8px;
+	position: absolute;
+	top: 10px;
+	left: 10px;
+	color: white;
+	font-family:
+		'Roboto Mono',
+		'Courier New',
+		Courier,
+		monospace;
+}
+
+.settings {
+	font-size: 8px;
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	text-align: right;
+	color: white;
+	font-family:
+		'Roboto Mono',
+		'Courier New',
+		Courier,
+		monospace;
+}
+
+input, select, textarea, button {
+	font: inherit;
+	color: inherit;
+	outline: none;
+	border: 1px solid white;
+	padding: 3px;
+	border-radius: 4px;
+	background-color: transparent;
+}
+
+summary {
+	padding-bottom: 4px;
+}

@@ -25,7 +25,7 @@ type JS_ResizePacket = {
 const json = require("@std/json")
 const task = require("@std/task")
 const net = require("@lute/net")
-const fs = require("@std/fs")
+const fetch = require("./fetch")
 
 type ServerSocket = net.ServerWebSocket
 
@@ -115,7 +115,9 @@ const function handler(request: net.ReceivedRequest, server: net.Server): (net.S
 		task.delay(2, server.close)
 		print(`[Server]: Shutting down...`)
 	else
-		return fs.readFileToString('./renderer/web/proxy/index.html')
+		const request_path = request.path
+		const fetch_path = if request_path == "/" then './renderer/web/proxy/index.html' else request_path
+		return fetch(fetch_path)
 	end
 	return { status = 200 }
 end
