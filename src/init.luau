@@ -183,7 +183,7 @@ return function (image: buffer, w: buffer, max_resolution: vector, render_resolu
 	local LIGHT_DIR = vector.normalize(vector.one)
 
 	const SKYBOX_TEXTURES = table.clone(DEFAULT_SKYBOX_TEXTURES)
-	const SKYBOX_TRANSFORMS = table.create(24) :: {vector}
+	const SKYBOX_TRANSFORMS = table.create<<vector>>(24)
 	
 	-- Camera settings
 	local POSITION = vector.zero
@@ -421,15 +421,14 @@ return function (image: buffer, w: buffer, max_resolution: vector, render_resolu
 				aabb_max = vector.max(aabb_max, v)
 
 				-- Local-space -> world-space transformations
-				const rot_v = vector.create(
+				const world_v = vector.create(
 					vector.dot(v, right),
 					vector.dot(v, up),
 					vector.dot(v, forward)
-				)
+				) + position
 
 				-- World-space -> camera-space transformations
-				-- `rot_v + position` is still world-space, `- POSITION` is now camera-space
-				const pos_v = rot_v + position - POSITION
+				const pos_v = world_v - POSITION
 
 				const cam_v = vector.create(
 					vector.dot(pos_v, RIGHT),
@@ -565,128 +564,79 @@ return function (image: buffer, w: buffer, max_resolution: vector, render_resolu
 		-- Reject degenerate triangle
 		if ay == cy then return end
 
-		-- Precompute vertical distances for interpolation along triangle edges
-		local dy_ab = by - ay
-		local dy_ac = cy - ay
-		local dy_bc = cy - by
+		-- Precompute edge vectors (from `a`)
+		const dx_ba, dy_ba = bx - ax, by - ay
+		const dx_ca, dy_ca = cx - ax, cy - ay
+
+		-- Twice the signed area; zero means all three vertices are collinear
+		const det = dx_ba * dy_ca - dx_ca * dy_ba
+		if det == 0 then return end
+		const inv_det = 1 / det
 
 		-- Compute reciprocal depth (w = 1/z) for perspective-correct interpolation
-		local aw = 1/az
-		local bw = 1/bz
-		local cw = 1/cz
+		const aw = 1/az
+		const bw = 1/bz
+		const cw = 1/cz
 
 		-- Pre-multiply UVs by `w` so they interpolate linearly in screen space
-		local auw = at.x * aw
-		local avw = at.y * aw
+		const auw = at.x * aw
+		const avw = at.y * aw
 
-		local buw = bt.x * bw
-		local bvw = bt.y * bw
+		const buw = bt.x * bw
+		const bvw = bt.y * bw
 
-		local cuw = ct.x * cw
-		local cvw = ct.y * cw
+		const cuw = ct.x * cw
+		const cvw = ct.y * cw
 
-		-- Calculate slopes for incremental interpolation
+		-- Screen-space gradients, constant across the whole triangle
+		-- Depth gradients:
+		const dw_ba = bw - aw
+		const dw_ca = cw - aw
+		const m_wx = (dw_ba * dy_ca - dw_ca * dy_ba) * inv_det
+		const m_wy = (dw_ca * dx_ba - dw_ba * dx_ca) * inv_det
+		-- UV gradients:
+		const duw_ba = buw - auw
+		const dvw_ba = bvw - avw
+		const duw_ca = cuw - auw
+		const dvw_ca = cvw - avw
+		const m_uwx = (duw_ba * dy_ca - duw_ca * dy_ba) * inv_det
+		const m_vwx = (dvw_ba * dy_ca - dvw_ca * dy_ba) * inv_det
+		const m_uwy = (duw_ca * dx_ba - duw_ba * dx_ca) * inv_det
+		const m_vwy = (dvw_ca * dx_ba - dvw_ba * dx_ca) * inv_det
+
 		-- Edge slopes:
-		local m_ab, m_ac, m_bc = 0, 0, 0
-		-- Depth slopes:
-		local mw_ab, mw_ac, mw_bc = 0, 0, 0
-		-- UV slopes:
-		local muw_ab, mvw_ab = 0, 0
-		local muw_ac, mvw_ac = 0, 0
-		local muw_bc, mvw_bc = 0, 0
-
-		-- (the if statements guard against division by zero for flat edges)
-		if dy_ab ~= 0 then
-			m_ab = (bx - ax) / dy_ab
-			mw_ab = (bw - aw) / dy_ab
-			muw_ab = (buw - auw) / dy_ab
-			mvw_ab = (bvw - avw) / dy_ab
-		end
-
-		if dy_ac ~= 0 then
-			m_ac = (cx - ax) / dy_ac
-			mw_ac = (cw - aw) / dy_ac
-			muw_ac = (cuw - auw) / dy_ac
-			mvw_ac = (cvw - avw) / dy_ac
-		end
-
-		if dy_bc ~= 0 then
-			m_bc = (cx - bx) / dy_bc
-			mw_bc = (cw - bw) / dy_bc
-			muw_bc = (cuw - buw) / dy_bc
-			mvw_bc = (cvw - bvw) / dy_bc
-		end
-
-		-- Discretize to get scan bounds
-		local y_start = ay // 1
-		local y_end   = cy // 1
-
-		-- Ensure correct ordering after discretization
-		if y_start > y_end then y_start, y_end = y_end, y_start end
+		-- (the if expressions guard against division by zero for flat edges)
+		const m_ac = dx_ca / dy_ca
+		const m_ab = if dy_ba ~= 0 then dx_ba / dy_ba else 0
+		const m_bc = if cy ~= by then (cx - bx) / (cy - by) else 0
 
 		-- Clamp to viewport height (prevents OOB buffer errors)
-		y_start = math.max(VIEW_OFFSET_Y, y_start)
-		y_end   = math.min(VIEW_END_Y, y_end)
-
-		-- Split the triangle!
-		local y_middle = by // 1
-
-		-- Clamp to scan bounds
-		if y_middle < y_start then y_middle = y_start end
-		if y_middle > y_end   then y_middle = y_end   end
-
-		-- Precompute row offset into image buffer
-		local row_stride = y_start * ROW_STRIDE
+		const y_start = math.max(VIEW_OFFSET_Y, ay)
+		const y_end   = math.min(VIEW_END_Y, cy)
 
 		-- Rasterize the top half of triangle (a --> b)
-		for y = y_start, y_middle - 1 do
+		for y = y_start, math.min(y_end, by - 1) do
 			-- Compute the general blend factor
-			local lt = (y - ay)
-			local rt = (y - ay)
+			const dy = y - ay
 
 			-- Compute left/right X positions of the scanline
-			local lx = ax + lt * m_ab
-			local rx = ax + rt * m_ac
-
-			-- Interpolate depth along edges
-			local lw = aw + lt * mw_ab
-			local rw = aw + rt * mw_ac
-
-			-- Interpolate UV along edges
-			local luw = auw + lt * muw_ab
-			local ruw = auw + rt * muw_ac
-
-			local lvw = avw + lt * mvw_ab
-			local rvw = avw + rt * mvw_ac
+			local lx = ax + dy * m_ab
+			local rx = ax + dy * m_ac
 
 			-- Ensure left-to-right ordering
-			if lx > rx then
-				lx, rx = rx, lx
-				lw, rw = rw, lw
-				luw, ruw = ruw, luw
-				lvw, rvw = rvw, lvw
-			end
+			if lx > rx then lx, rx = rx, lx end
 
 			-- Clamp horizontal span to screen bounds
-			local x_start = math.max(VIEW_OFFSET_X, (lx + 0.5) // 1)
-			local x_end   = math.min(VIEW_END_X, rx // 1)
-			local offset  = row_stride + x_start * 4
+			const x_start = math.max(VIEW_OFFSET_X, (lx + 0.5) // 1)
+			const x_end   = math.min(VIEW_END_X, (rx + 0.5)  // 1)
+			if x_start > x_end then continue end
 
-			-- Compute per-pixel slopes across scanline
-			local dx_lr = rx - lx
-			local m_wx, m_uwx, m_vwx = 0, 0, 0
-
-			if dx_lr ~= 0 then
-				m_wx = (rw - lw) / dx_lr
-				m_uwx = (ruw - luw) / dx_lr
-				m_vwx = (rvw - lvw) / dx_lr
-			end
-
-			-- Adjust starting values (prevents distortion)
-			local dx = x_start - lx
-			local w = lw + dx * m_wx
-			local uw = luw + dx * m_uwx
-			local vw = lvw + dx * m_vwx
+			-- Evaluate interpolants at the first pixel of the span
+			const dx = x_start - ax
+			local w = aw + dx * m_wx + dy * m_wy
+			local uw = auw + dx * m_uwx + dy * m_uwy
+			local vw = avw + dx * m_vwx + dy * m_vwy
+			local offset = y * ROW_STRIDE + x_start * 4
 
 			-- Fill pixels across scanline
 			for _ = x_start, x_end do
@@ -723,62 +673,31 @@ return function (image: buffer, w: buffer, max_resolution: vector, render_resolu
 				vw += m_vwx
 				offset += 4
 			end
-
-			row_stride += ROW_STRIDE
 		end
 
-		-- Adjust the split if discretization misses the true middle scanline
-		local y_middle_adj = y_middle + (y_middle < by and 1 or 0)
-
 		-- Rasterize bottom half of triangle (b --> c)
-		for y = y_middle_adj, y_end do
+		for y = math.max(y_start, by), y_end do
 			-- Compute the general blend factor
-			local lt = (y - by)
-			local rt = (y - ay)
+			const dy = y - ay
 
 			-- Compute left/right X positions of the scanline
-			local lx = bx + lt * m_bc
-			local rx = ax + rt * m_ac
-
-			-- Interpolate depth along edges
-			local lw = bw + lt * mw_bc
-			local rw = aw + rt * mw_ac
-
-			-- Interpolate UV along edges
-			local luw = buw + lt * muw_bc
-			local ruw = auw + rt * muw_ac
-
-			local lvw = bvw + lt * mvw_bc
-			local rvw = avw + rt * mvw_ac
+			local lx = bx + (y - by) * m_bc
+			local rx = ax + dy * m_ac
 
 			-- Ensure left-to-right ordering
-			if lx > rx then
-				lx, rx = rx, lx
-				lw, rw = rw, lw
-				luw, ruw = ruw, luw
-				lvw, rvw = rvw, lvw
-			end
+			if lx > rx then lx, rx = rx, lx end
 
 			-- Clamp horizontal span to screen bounds
-			local x_start = math.max(VIEW_OFFSET_X, (lx + 0.5) // 1)
-			local x_end   = math.min(VIEW_END_X, rx // 1)
-			local offset  = row_stride + x_start * 4
+			const x_start = math.max(VIEW_OFFSET_X, (lx + 0.5) // 1)
+			const x_end   = math.min(VIEW_END_X, (rx + 0.5)  // 1)
+			if x_start > x_end then continue end
 
-			-- Compute per-pixel slopes across scanline
-			local dx_lr = rx - lx
-			local m_wx, m_uwx, m_vwx = 0, 0, 0
-
-			if dx_lr ~= 0 then
-				m_wx = (rw - lw) / dx_lr
-				m_uwx = (ruw - luw) / dx_lr
-				m_vwx = (rvw - lvw) / dx_lr
-			end
-
-			-- Adjust starting values (prevents distortion)
-			local dx = x_start - lx
-			local w = lw + dx * m_wx
-			local uw = luw + dx * m_uwx
-			local vw = lvw + dx * m_vwx
+			-- Evaluate interpolants at the first pixel of the span
+			const dx = x_start - ax
+			local w = aw + dx * m_wx + dy * m_wy
+			local uw = auw + dx * m_uwx + dy * m_uwy
+			local vw = avw + dx * m_vwx + dy * m_vwy
+			local offset = y * ROW_STRIDE + x_start * 4
 
 			-- Fill pixels across scanline
 			for _ = x_start, x_end do
@@ -815,19 +734,17 @@ return function (image: buffer, w: buffer, max_resolution: vector, render_resolu
 				vw += m_vwx
 				offset += 4
 			end
-
-			row_stride += ROW_STRIDE
 		end
 	end
 
-	const MESHES = table.create(4) :: {mesh}
-	const MESH_RECOMPUTE_STATE = table.create(4) :: {boolean}
+	const MESHES = table.create<<mesh>>(4)
+	const MESH_RECOMPUTE_STATE = table.create<<boolean>>(4)
 
-	const TEXTURES = table.create(4) :: {texture}
+	const TEXTURES = table.create<<texture>>(4)
 
-	const OBJECTS = table.create(16) :: {object}
-	const OBJECTS_CHANGED = table.create(16) :: {boolean}
-	const OBJECT_TRANSFORMS = table.create(16) :: {{vector}}
+	const OBJECTS = table.create<<object>>(16)
+	const OBJECTS_CHANGED = table.create<<boolean>>(16)
+	const OBJECT_TRANSFORMS = table.create<<{vector}>>(16)
 
 	const function MESH(raw_mesh: raw_mesh): (number)
 		const vertices = raw_mesh.vertices
@@ -876,7 +793,7 @@ return function (image: buffer, w: buffer, max_resolution: vector, render_resolu
 		OBJECTS_CHANGED[object_id] = false
 
 		-- Create draw entry *once*
-		OBJECT_TRANSFORMS[object_id] = table.create(#mesh.vertices) :: {vector}
+		OBJECT_TRANSFORMS[object_id] = table.create<<vector>>(#mesh.vertices)
 
 		return object_id
 	end
@@ -900,6 +817,7 @@ return function (image: buffer, w: buffer, max_resolution: vector, render_resolu
 	end
 
 	const function SET_OBJECT_MESH(object_id: number, mesh_id: number): ()
+		if not MESHES[mesh_id] then error "Given mesh ID does not refer to an existing mesh." end
 		const object = OBJECTS[object_id]
 		if not object then error(ERR_SET_OBJ_DOESNT_EXIST) end
 		object.mesh_id = mesh_id
@@ -907,6 +825,7 @@ return function (image: buffer, w: buffer, max_resolution: vector, render_resolu
 	end
 
 	const function SET_OBJECT_TEXTURE(object_id: number, texture_id: number): ()
+		if texture_id ~= 0 and not TEXTURES[texture_id] then error "Given texture ID does not refer to an existing texture." end
 		const object = OBJECTS[object_id]
 		if not object then error(ERR_SET_OBJ_DOESNT_EXIST) end
 		object.texture_id = texture_id
