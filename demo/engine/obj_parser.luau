@@ -13,6 +13,8 @@ const tclear = table.clear
 const make_vec = vector.create
 const iter_codes = utf8.codes ''
 
+const SENTINEL_VALUE = vector.create(0, 0)
+
 type index = number
 type face_point = number
 
@@ -105,11 +107,16 @@ const function load_OBJ(source: string): (LuauOBJ)
 		point_lookup[face_point] = idx
 
 		vertices[idx] = vertex_list[bit32.band(face_point, 0xFFFF)]
-		uvs[idx] = uv_list[bit32.band(face_point / 0x10000, 0xFFFF)]
-		normals[idx] = normal_list[bit32.band(face_point / 0x100000000, 0xFFFF)]
+		uvs[idx] = uv_list[bit32.band(face_point / 0x10000, 0xFFFF)] or SENTINEL_VALUE
+		-- * Sentinel substitute is commented since it isn't particularly useful for the engine as of now
+		normals[idx] = normal_list[bit32.band(face_point / 0x100000000, 0xFFFF)] --or SENTINEL_VALUE
 
 		return idx
 	end
+
+	-- * bound accumulators for vertex normalization later
+	local aabb_min = vector.one * math.huge
+	local aabb_max = vector.one * -math.huge
 
 	for line in string.gmatch(source, "([^\r\n]+)") do
 		const prefix, body = match(line, "^(%S+)%s*(.*)")
@@ -118,8 +125,11 @@ const function load_OBJ(source: string): (LuauOBJ)
 		if prefix == "v" then
 			n_vertices += 1
 			const x, y, z = match(body, "([%-%d%.eE]+)%s+([%-%d%.eE]+)%s+([%-%d%.eE]+)")
-			vertex_list[n_vertices] = make_vec(number(x), number(y), tonumber(z))
+			const vertex = make_vec(number(x), number(y), tonumber(z))
+			vertex_list[n_vertices] = vertex
 
+			aabb_min = vector.min(aabb_min, vertex)
+			aabb_max = vector.max(aabb_max, vertex)
 		elseif prefix == "vt" then
 			n_uvs += 1
 			const u, v = match(body, "([%-%d%.eE]+)%s+([%-%d%.eE]+)")
@@ -158,6 +168,12 @@ const function load_OBJ(source: string): (LuauOBJ)
 				faces[n_faces] = make_vec(idx_a, idx_b, idx_c)
 			end
 		end
+	end
+
+	-- Normalize vertices to the origin
+	const obj_center = (aabb_min + aabb_max) * 0.5
+	for idx, vertex in vertices do
+		vertices[idx] = vertex - obj_center
 	end
 
 	return { vertices = vertices, uvs = uvs, normals = normals, faces = faces }
