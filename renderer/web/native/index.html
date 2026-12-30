@@ -11,13 +11,14 @@
 	<link rel="stylesheet" href="@shared/style.css">
 </head>
 <body>
-	<div class="debug">
-		<p id="budget_widget">Frame budget consumed: 0%</p>
-	</div>
+	<div>
+		<details class="profile">
+			<summary>Show profile</summary>
+			<form><p id="profile"></p></form>
+		</details>
 
-	<div class="settings">
-		<details>
-			<summary>Resize canvas</summary>
+		<details class="settings">
+			<summary>Show settings</summary>
 			<form id="resizer">
 				<input type="number" id="width" placeholder="Width">
 				<input type="number" id="height" placeholder="Height">
@@ -159,9 +160,8 @@
 				// Paint it onto the canvas context
 				ctx.putImageData(image_data, 0, 0);
 				
-				// Update debugger
-				const budget = await program.get_frame_budget_consumed();
-				budget_widget.textContent = "Frame budget consumed: " + budget + "%";
+				// Update profile menu
+				profile.innerHTML = await program.get_profile();
 
 				requestAnimationFrame(renderLoop);
 			}

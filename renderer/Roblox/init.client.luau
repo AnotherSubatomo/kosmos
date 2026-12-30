@@ -10,15 +10,15 @@
 _G.ROBLOX = true
 const New = Instance.new
 
-const DebugBuffer = require("@self/DebugBuffer")
-
 const program = require("./kosmos-renderer/demo")
 const image_buffer = program.image
 const max_resolution = program.max_resolution
 const frame = program.frame
 const set_input = program.set_input
 const set_screen_resolution = program.set_screen_resolution
-const get_frame_budget_consumed = program.get_frame_budget_consumed
+const get_profile = program.get_profile
+
+task.wait(1)
 
 const THEME_COLOR = Color3.fromHex 'c86809'
 const THEME_PADDING = UDim.new(0, 4)
@@ -26,18 +26,8 @@ const THEME_PADDING_HALF = UDim.new(0, THEME_PADDING.Offset / 2)
 
 const EMPTY_STRING = ''
 
-const function GetMoveDirection(intrinsic_move_vector: Vector3, keys: {InputObject}): (vector)
-	local up_move = 0
-
-	for _, key in keys do
-		const code = key.KeyCode.Value
-
-		if code == 101 then up_move += 1
-		elseif code == 113 then up_move -= 1
-		end
-	end
-
-	return vector.create(-intrinsic_move_vector.X, up_move, -intrinsic_move_vector.Z)
+const function GetNormalizedMoveDirection(intrinsic_move_vector: Vector3, intrinsic_jump_state: boolean): (vector)
+	return vector.create(-intrinsic_move_vector.X, if intrinsic_jump_state then 1 else 0, -intrinsic_move_vector.Z)
 end
 
 const function ListFrame(direction: Enum.FillDirection): (Frame)
@@ -95,17 +85,17 @@ const function ThemeText<T>(text_ui: (TextLabel | TextBox | TextButton) & T): (T
 	return text_ui
 end
 
-const function Form(callback: (...string) -> (), submit_text: string, ...: string): (Frame)
-	const inputs_n = select('#', ...)
-	const inputs = table.create(inputs_n) :: {TextBox}
+const function Form(callback: (...string) -> (), submit_text: string, params: {{string | any}}): (Frame)
+	const inputs_n = #params
+	const inputs = table.create<<TextBox>>(inputs_n)
 	const input_values = table.create(inputs_n, EMPTY_STRING)
 	const container = ListFrame(Enum.FillDirection.Horizontal)
 
-	for order, placeholder in {...} do
+	for order, placeholder in params do
 		const input = ThemeText(New 'TextBox')
-		input.PlaceholderText = placeholder
+		input.PlaceholderText = placeholder[1]
 		input.LayoutOrder = order
-		input.Text = EMPTY_STRING
+		input.Text = tostring(placeholder[2])
 		input.Parent = container
 		inputs[order] = input
 		ThemeBorder(input)
@@ -135,6 +125,15 @@ const function main()
 	const UserInput = game:GetService 'UserInputService'
 
 	const Client = Players.LocalPlayer
+
+	repeat task.wait() until Client.Character
+	local Character = Client.Character :: Model
+	local Humanoid = Character:WaitForChild "Humanoid" :: Humanoid
+
+	Client.CharacterAdded:Connect(function()
+		Character = Client.Character :: Model
+		Humanoid = Character:WaitForChild "Humanoid" :: Humanoid
+	end)
 
 	const ClientCore = require(Client.PlayerScripts:WaitForChild 'PlayerModule') :: any
 	const ClientControls = ClientCore:GetControls()
@@ -181,16 +180,25 @@ const function main()
 		Viewport.ImageRectSize = view_size
 	end
 
-	const DebugMenu = ThemeText(New 'TextLabel')
-	Snap(DebugMenu, Vector2.new(0, 1), 20)
-	DebugMenu.TextXAlignment = Enum.TextXAlignment.Right
-	DebugMenu.RichText = true
-
 	const ConfigMenu = ListFrame(Enum.FillDirection.Vertical)
 	Snap(ConfigMenu, Vector2.new(1, 0), 20)
 
-	const Resizer = Form(resize_handler, 'Resize', 'Width', 'Height')
+	const Resizer = Form(resize_handler, 'Resize', {{'Width', max_resolution.x}, {'Height', max_resolution.y}})
 	Resizer.Parent = ConfigMenu
+
+	const ProfileMenu = ThemeText(New 'TextButton')
+	Snap(ProfileMenu, Vector2.new(0, 1), 20)
+	ProfileMenu.TextXAlignment = Enum.TextXAlignment.Left
+	ProfileMenu.RichText = true
+	ProfileMenu.Selected = true
+
+	const function toggle_profile_menu(): ()
+		ProfileMenu.Selected = not ProfileMenu.Selected
+		ProfileMenu.Text = "[show performance profile]"
+	end
+
+	toggle_profile_menu()
+	ProfileMenu.Activated:Connect(toggle_profile_menu)
 
 	const Image = Asset:CreateEditableImage { Size = view_size }
 	const ImageContent = Content.fromObject(Image)
@@ -198,18 +206,16 @@ const function main()
 	const function render(delta: number): ()
 		const mouse_delta = (UserInput:GetMouseDelta() :: any) :: vector
 		const client_move_vector = ClientControls:GetMoveVector()
-		const keys_pressed = UserInput:GetKeysPressed()
-		const move_direction = GetMoveDirection(client_move_vector, keys_pressed)
+		const move_direction = GetNormalizedMoveDirection(client_move_vector, Humanoid.Jump)
 		set_input(mouse_delta, move_direction)
 
 		frame(delta)
 		buffer.copy(write_buffer, 0, image_buffer, 0, write_buffer_size)
 		Image:WritePixelsBuffer(Vector2.zero, view_size, write_buffer)
 
-		const budget = get_frame_budget_consumed() * 1000 // 1 / 1000
-
-		DebugBuffer.write('Frame budget consumed (%)', `<b>{budget}</b>`)
-		DebugMenu.Text = DebugBuffer.flush()
+		if ProfileMenu.Selected then
+			ProfileMenu.Text = get_profile()
+		end
 	end
 
 	Run.PreRender:Connect(render)
@@ -217,13 +223,9 @@ const function main()
 	Viewport.ImageContent = ImageContent
 	Viewport.Parent = UI
 	Backdrop.Parent = UI
-	DebugMenu.Parent = UI
+	ProfileMenu.Parent = UI
 	ConfigMenu.Parent = UI
 	UI.Parent = Client.PlayerGui
-
-	repeat task.wait() until Client.Character
-	const Character = Client.Character :: Model
-	const Humanoid = Character:WaitForChild "Humanoid" :: Humanoid
 
 	Humanoid.WalkSpeed = 0
 end

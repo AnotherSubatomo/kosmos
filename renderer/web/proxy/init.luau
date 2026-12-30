@@ -43,12 +43,11 @@ const function main_loop(ws: ServerSocket): ()
 		task.wait(FPS_DELTA)
 
 		program.frame(FPS_DELTA)
-		const budget = program.get_frame_budget_consumed() * 1000 // 1 / 1000
 
 		ws:send(image)
 		ws:send( json.serialize {
-			case = "debug",
-			budget = budget,
+			case = "profile",
+			profile = program.get_profile(),
 		})
 	end
 end

@@ -24,7 +24,7 @@ document.addEventListener('mousemove', (event) => {
 
 let forward_move = false, back_move = false
 let left_move = false, right_move = false
-let up_move = false, down_move = false
+let up_move = false
 
 document.addEventListener('keydown', (event) => {
 	const key = event.key.toUpperCase()
@@ -32,8 +32,7 @@ document.addEventListener('keydown', (event) => {
 	else if (key === 'S') (back_move = true)
 	else if (key === 'A') (left_move = true)
 	else if (key === 'D') (right_move = true)
-	else if (key === 'E') (up_move = true)
-	else if (key === 'Q') (down_move = true)
+	else if (key === ' ') (up_move = true)
 })
 
 document.addEventListener('keyup', (event) => {
@@ -42,8 +41,7 @@ document.addEventListener('keyup', (event) => {
 	else if (key === 'S') (back_move = false)
 	else if (key === 'A') (left_move = false)
 	else if (key === 'D') (right_move = false)
-	else if (key === 'E') (up_move = false)
-	else if (key === 'Q') (down_move = false)
+	else if (key === ' ') (up_move = false)
 })
 
 export function get_user_inputs() {
@@ -56,7 +54,7 @@ export function get_user_inputs() {
 	delta_y = 0
 	// Calculate move direction
 	const right = (left_move ? 1 : 0) - (right_move ? 1 : 0)
-	const up = (up_move ? 1 : 0) - (down_move ? 1 : 0)
+	const up = (up_move ? 1 : 0)
 	const forward = (forward_move ? 1 : 0) - (back_move ? 1 : 0)
 	return { dx, dy, right, up, forward }
 }

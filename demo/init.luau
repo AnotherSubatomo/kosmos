@@ -33,6 +33,7 @@ const CHUNK_RENDER_SQUARE = CHUNK_RENDER_RADIUS * CHUNK_RENDER_RADIUS
 -- Require and/or generate assets
 const kosmogony = require("./src")
 const kosmos = kosmogony(IMAGE, W, MAX_RESOLUTION)
+const profiler = require("./demo/engine/profiler")
 const resolve_collisions = require("./demo/engine/collision")
 const obj_parser = require("./demo/engine/obj_parser")
 const skybox_maker = require("./demo/procedural/skybox")
@@ -86,8 +87,24 @@ kosmos.setSkyboxTextures(
 	skybox_top, skybox_bottom
 )
 
--- Debug states
-local BUDGET_CONSUMED_PERCENT = 0
+-- Profile state
+const PROFILE_CTX = {
+	__format = "<b>%.2f%%</b>",
+	__order = {
+		"sync_chunks",
+		"sync_scene_events",
+		"sync_input_events",
+		"queue_collisions",
+		"sync_collision_events",
+		"render",
+	},
+	sync_chunks = 0,
+	sync_scene_events = 0,
+	sync_input_events = 0,
+	queue_collisions = 0,
+	sync_collision_events = 0,
+	render = 0,
+}
 
 -- Scene runtime states
 local OBJ_ROT_SPEED = 0.5
@@ -120,6 +137,13 @@ local LAST_CENTER_X = math.huge
 local LAST_CENTER_Z = math.huge
 
 local CHUNKING_RATE_DEBOUNCE = CHUNKING_TICK_RATE
+
+const function profile_time<P...>(func: (P...) -> (), ...: P...)
+	local start_time = os.clock()
+	func(...)
+	const end_time = os.clock()
+	return end_time - start_time
+end
 
 const function sync_input_events(delta: number): ()
 	-- Compute camera rotation from input
@@ -157,7 +181,7 @@ const function sync_input_events(delta: number): ()
 
 	-- Guard camera position incase they're falling to the void
 	if CAMERA_POSITION.y < -100 then
-		CAMERA_POSITION += vector.create(0, 150)
+		CAMERA_POSITION += vector.create(0, 120)
 		VELOCITY = vector.zero
 	else
 		-- else, apply velocity cap
@@ -292,22 +316,22 @@ const function sync_collision_events(): ()
 	end
 end
 
+const function render(): ()
+	kosmos.clear()
+	kosmos.render()
+end
+
 const function FRAME(delta: number): ()
-	sync_chunks(delta)
-	sync_scene_events(delta)
-	sync_input_events(delta)
-	queue_collisions()
-	sync_collision_events()
+	PROFILE_CTX.sync_chunks = profile_time(sync_chunks, delta) / delta * 100
+	PROFILE_CTX.sync_scene_events = profile_time(sync_scene_events, delta) / delta * 100
+	PROFILE_CTX.sync_input_events = profile_time(sync_input_events, delta) / delta * 100
+	PROFILE_CTX.queue_collisions = profile_time(queue_collisions) / delta * 100
+	PROFILE_CTX.sync_collision_events = profile_time(sync_collision_events) / delta * 100
 
 	kosmos.setCameraPosition(CAMERA_POSITION)
 	kosmos.setCameraRotation(CAMERA_YAW, CAMERA_PITCH)
 
-	const start_tick = os.clock()
-	kosmos.clear()
-	kosmos.render()
-	const end_tick = os.clock()
-
-	BUDGET_CONSUMED_PERCENT = ((end_tick - start_tick) / delta) * 100
+	PROFILE_CTX.render = profile_time(render) / delta * 100
 end
 
 const function SET_INPUT(new_mouse_delta: vector, new_move_direction: vector): ()
@@ -320,8 +344,9 @@ const function SET_SCREEN_RESOLUTION(screen_resolution: vector): ()
 	kosmos.setViewResolution(screen_resolution)
 end
 
-const function GET_FRAME_BUDGET_CONSUMED(): (number)
-	return BUDGET_CONSUMED_PERCENT
+const function GET_PROFILE(): (string)
+	profiler.write('Frame Budget', PROFILE_CTX :: profiler.value)
+	return profiler.flush()
 end
 
 return {
@@ -330,5 +355,5 @@ return {
 	frame = FRAME,
 	set_input = SET_INPUT,
 	set_screen_resolution = SET_SCREEN_RESOLUTION,
-	get_frame_budget_consumed = GET_FRAME_BUDGET_CONSUMED, 
+	get_profile = GET_PROFILE,
 }

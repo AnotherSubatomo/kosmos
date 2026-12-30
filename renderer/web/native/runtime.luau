@@ -134,5 +134,5 @@ return {
 	frame = FRAME,
 	set_input = SET_INPUT,
 	set_screen_resolution = SET_SCREEN_RESOLUTION,
-	get_frame_budget_consumed = program.get_frame_budget_consumed,
+	get_profile = program.get_profile,
 }

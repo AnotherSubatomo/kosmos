@@ -11,13 +11,14 @@
 	<link rel="stylesheet" href="@shared/style.css">
 </head>
 <body>
-	<div class="debug">
-		<p id="budget_widget">Frame budget consumed: 0%</p>
-	</div>
+	<div>
+		<details class="profile">
+			<summary>Show profile</summary>
+			<form id="profile"></form>
+		</details>
 
-	<div class="settings">
-		<details>
-			<summary>Resize canvas</summary>
+		<details class="settings">
+			<summary>Show settings</summary>
 			<form id="resizer">
 				<input type="number" id="width" placeholder="Width">
 				<input type="number" id="height" placeholder="Height">
@@ -68,8 +69,8 @@
 						image_data = new ImageData(json.width, json.height);
 						image_memsize = json.width * json.height * 4;
 
-					} else if (json_case == "debug") {
-						budget_widget.textContent = "Frame budget consumed: " + json.budget + "%";
+					} else if (json_case == "profile") {
+						profile.innerHTML = json.profile;
 					}
 
 				} else if (data_type == "object") {

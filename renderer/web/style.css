@@ -11,38 +11,34 @@ canvas {
 	image-rendering: crisp-edges; /* For Firefox */
 }
 
-.debug {
-	font-size: 8px;
+.profile, .settings {
 	position: absolute;
+	color: orange;
+	font-size: 0.75rem;
+	font-family: 'Roboto Mono', 'Courier New', Courier, monospace;
+}
+
+.profile {
 	top: 10px;
 	left: 10px;
-	color: white;
-	font-family:
-		'Roboto Mono',
-		'Courier New',
-		Courier,
-		monospace;
+	vertical-align: top;
+	text-align: left;
+	white-space: pre-wrap;
+	tab-size: 4;
 }
 
 .settings {
-	font-size: 8px;
-	position: absolute;
 	top: 10px;
 	right: 10px;
 	text-align: right;
-	color: white;
-	font-family:
-		'Roboto Mono',
-		'Courier New',
-		Courier,
-		monospace;
 }
+
 
 input, select, textarea, button {
 	font: inherit;
 	color: inherit;
 	outline: none;
-	border: 1px solid white;
+	border: 1px solid orange;
 	padding: 3px;
 	border-radius: 4px;
 	background-color: transparent;
